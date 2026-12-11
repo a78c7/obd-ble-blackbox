@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OBD BLE Blackbox</string>
+    <string name="btn_settings">Settings &amp; Device</string>
+    <string name="btn_back">← Back</string>
+    <string name="btn_connect_now">Connect Now</string>
+    <string name="btn_export_local">Export Trips</string>
+    <string name="btn_test_cloud">Test Cloud &amp; Sync</string>
+    <string name="btn_battery_hint">Allow Battery Whitelist (for 3–5s Auto-Wake)</string>
+    <string name="banner_bound_fmt">Bound: %1$s  |  100%% Read-Only Guard Active</string>
+    <string name="banner_unbound">Tap "Settings &amp; Device" to scan &amp; bind your BLE OBD adapter</string>
+    <string name="sync_cloud_fmt">Cloud: %1$s  |  Local %2$d / Synced %3$d</string>
+    <string name="sync_local_fmt">Local-Only Mode  |  %1$d CSV trip(s) saved (one-tap export)</string>
+    <string name="last_trip_header">Last Trip Summary</string>
+    <string name="last_trip_empty">No completed trips recorded yet</string>
+    <string name="metric_rpm">Engine RPM</string>
+    <string name="metric_boost">Rel. Boost</string>
+    <string name="metric_timing">Ignition Timing</string>
+    <string name="metric_iat">IAT / Post-IC</string>
+    <string name="metric_coolant">Coolant Temp</string>
+    <string name="metric_lambda">Wideband AFR</string>
+    <string name="log_header">Live Session Log</string>
+    <string name="settings_title">Device &amp; Settings</string>
+    <string name="card_adapter">1. BLE / SPP OBD Adapter</string>
+    <string name="btn_scan_bind">Scan &amp; Bind BLE OBD Adapter</string>
+    <string name="btn_unbind">Unbind</string>
+    <string name="transport_pref">Transport Preference:</string>
+    <string name="radio_auto">Auto (BLE first, SPP fallback)</string>
+    <string name="radio_ble">BLE Only (recommended for vLinker MC+)</string>
+    <string name="radio_spp">Classic SPP Only (pair in system BT first)</string>
+    <string name="card_cloud">2. Storage &amp; Private Cloud Sync</string>
+    <string name="switch_cloud">Enable Private Cloud Auto-Upload (off = Local-Only)</string>
+    <string name="local_hint">Works without a server: trips are saved locally as CSV and can be exported in one tap.</string>
+    <string name="label_server_url">HTTPS Server URL (no trailing slash)</string>
+    <string name="label_token">Auth Token (X-OBD-Token)</string>
+    <string name="label_device_tag">Device / Vehicle Tag (optional)</string>
+    <string name="btn_save_ping">Save &amp; Test Server Health</string>
+    <string name="card_power">3. Zero-Drain Wake &amp; Sampling</string>
+    <string name="switch_autowake">Hardware BLE Auto-Wake (3–5s on entry)</string>
+    <string name="switch_burst">WOT / Positive-Boost Burst Sampling</string>
+    <string name="btn_whitelist">Open Battery Whitelist Settings (Android 14/15)</string>
+    <string name="safety_badge">Safety Guarantee: Hard protocol-level read-only whitelist enforced. Never sends write, clear-DTC, or flash commands to your ECU.</string>
+    <string name="btn_save_apply">Save &amp; Apply</string>
+</resources>

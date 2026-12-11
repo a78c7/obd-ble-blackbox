@@ -1,5 +1,31 @@
 # 版本更新说明 (Release Notes)
 
+## v1.1.0（2026-12-11）— 高频批查、多趟趋势与全球双语升级
+
+### 车主速览
+
+- **采样率翻倍更顺滑（多 PID 合包自动提速）**：上车自动试探车辆是否支持单次请求打包读取多路数据，支持的现代车型采样率提升 **2～4 倍**，老车自动无感退回兼容模式。
+- **纯本地也能在手机上看「上趟行程速览」**：下车封存后，手机首页直接显示上趟耗时、最高转速、峰值增压、水温、进气温与电瓶电压，不用每次都导到电脑。
+- **跨周/跨月长期健康趋势工具**：新增 `tools/trend_obd.py`，把几十趟记录放在一起自动画出 **12V 电瓶衰减、长期燃油修正漂移、不同油品下的增压与退点火对比**。
+- **一键复用 GitHub `OBDb` 社区车型信号库**：新增 `tools/import_obdb.py`，支持把社区维护的数百款车型只读 UDS 信号（含变速箱/电池 BMS 等多控制单元）一键导入 `channels.json`。
+- **年检排放就绪 + 故障冻结帧 + App 自动中英双语**：桌面摸底新增年检排放就绪状态（Mode `01 01`）与故障瞬间冻结帧（Mode `02`）；Android App 原生跟随系统语言自动切换中/英文。
+
+<details>
+<summary>底层技术细节（v1.1.0 点击展开）</summary>
+
+- **协议层与 Android 客户端 (`v1.1.0`, `versionCode=2`)**：
+  - `ObdProtocol.java` 新增 `partitionBatchablePids` / `buildMultiMode01Command` / `parseMultiMode01`（固定长度标准 PID 每包最多 6 路，可变长国六 B 扩展 PID `>= 0x60` 保持单查防截断），`ObdBlackboxService.java` 连车自动探测并启用批量轮询，不兼容 ECU 静默回退单查。
+  - 扩展 `UdsChannel` 支持可选 `tx`/`rx` 控制单元帧头路由及 `byte_offset`/`byte_len`（默认回退 `7E0/7E8` 100% 向后兼容），轮询时缓存 `ATSH`/`ATCRA` 切换并在结束后自动复位。
+  - 新增原生 `android/res/values/strings.xml` 与 `values-zh/strings.xml`，`scripts/build_apk.sh` 增加 `aapt2 compile --dir` 支持（仍保持零 Gradle 约 2 秒编译）；`MainActivity` 新增 `AppConfig` 持久化的「上趟行程速览」卡片。
+- **桌面工具套件 (`tools/`)**：
+  - 新增零依赖 `tools/import_obdb.py`（仅提取只读 UDS `0x22` 字节对齐信号并自动推导 `rx` 帧头）。
+  - 新增 `tools/trend_obd.py`（纯标准库多趟趋势 Markdown + 可选明亮浅色 4 子图趋势 PNG）。
+  - `obd_common.py` 与 `ble_probe.py` 新增 Mode `01 01`（MIL 故障灯与排放监测就绪状态）及存在 DTC 时的 Mode `02` 冻结帧只读抓取。
+
+</details>
+
+---
+
 ## v1.0.0（2026-12-11）— 开源初版发布
 
 ### 车主速览

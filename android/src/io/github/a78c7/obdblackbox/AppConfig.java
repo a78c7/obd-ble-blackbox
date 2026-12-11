@@ -29,6 +29,7 @@ public final class AppConfig {
 
     private static final String KEY_AUTO_WAKE = "auto_wake_enabled";
     private static final String KEY_BURST_MODE = "burst_mode_enabled";
+    private static final String KEY_LAST_TRIP_SUMMARY = "last_trip_summary";
 
     private AppConfig() {
     }
@@ -142,5 +143,14 @@ public final class AppConfig {
 
     public static void setBurstModeEnabled(Context ctx, boolean enabled) {
         prefs(ctx).edit().putBoolean(KEY_BURST_MODE, enabled).apply();
+    }
+
+    public static String getLastTripSummary(Context ctx) {
+        String s = prefs(ctx).getString(KEY_LAST_TRIP_SUMMARY, "");
+        return s == null ? "" : s.trim();
+    }
+
+    public static void saveLastTripSummary(Context ctx, String summary) {
+        prefs(ctx).edit().putString(KEY_LAST_TRIP_SUMMARY, summary == null ? "" : summary.trim()).apply();
     }
 }

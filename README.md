@@ -26,8 +26,9 @@
   - 想全自动同步？打开设置里的私有云开关，填入自己的 HTTPS 地址与密钥，即可实现着车录数、熄火自动上传、地库断网 `JobScheduler` 出库补传，以及服务端 `channels.json` 动态下发 UDS `0x22` 扩展通道。
 - **完整兼容国六 B / 欧六现代 ECU 与经典 OBD-II**：
   - 原生解码 `0x34`（电流型宽域 Lambda）、`0x3C`/`0x78`（排温/三元温度）、`0x62+0x63`（实际扭矩 Nm）、`0x68`（多路进气温）、`0x6D`（多帧高压油轨控制）、`0x70`（目标/实际增压）、`0x77`（中冷后进气温 CACT）、`0x87`（高精度 MAP），并自动跳过 UDS `7F xx 78` Pending 等待帧、绝不截断多帧扩展 PID。
-  - **加速段智能提频（Burst Mode）**：检测到大油门或正增压加速时自动聚焦核心动力通道并暂缓低频与网络 I/O，加速曲线更细腻。
-- **纯原生零依赖、明亮浅色界面、2 秒极速编译**：Android 端无 Gradle、无 AndroidX 臃肿包、无广告；服务端纯 Python 标准库无第三方包；分析工具 `analyze_obd.py` 一键输出中/英体检报告与明亮浅色高对比度多子图曲线。
+  - **多 PID 合并批查 + 加速段智能提频（Burst Mode）**：自动试探 ECU 的 SAE J1979 多 PID 单包合查能力（单次请求打包最多 6 个标准 PID，采样率提升 2～4 倍，老车自动退回单查）；检测到大油门或正增压时聚焦核心动力通道并暂缓低频与网络 I/O。
+- **打通 GitHub `OBDb` 社区信号库 + 长期趋势体检**：支持多控制单元（`tx`/`rx` 如变速箱 `7E1`、电池 BMS `7E4`）UDS `0x22` 动态路由，`tools/import_obdb.py` 一键转换 `OBDb` 车型 JSON；`tools/trend_obd.py` 跨多趟追踪 12V 电瓶衰减、燃油修正漂移与进气温升趋势。
+- **纯原生零依赖、中英双语自适应、2 秒极速编译**：Android 端无 Gradle、无 AndroidX、无广告，内置 `strings.xml` 自动跟随系统切换中英文，首页提供「上趟行程速览」卡；服务端纯 Python 标准库零依赖。
 
 ---
 
@@ -81,6 +82,12 @@ python3 tools/analyze_obd.py trip_20261211_120000.csv
 
 # 可选：加 --plot 生成明亮浅色 4 子图 PNG 曲线（需 pip install matplotlib）
 python3 tools/analyze_obd.py trip_20261211_120000.csv --plot
+
+# 多趟长期健康趋势分析（跨多趟追踪 12V 电瓶、LTFT 燃油修正、增压与散热变化）
+python3 tools/trend_obd.py ./trips --probes-dir ./probes --plot
+
+# 一键将 GitHub OBDb (https://github.com/OBDb) v3 车型 JSON 导入为只读 UDS 扩展通道
+python3 tools/import_obdb.py default.json --merge server/data/channels.json
 ```
 
 ### 方式二：搭配私有云全自动上传（可选）
@@ -217,9 +224,11 @@ obd-ble-blackbox/
 │   └── deploy/
 │       ├── obd-blackbox.service
 │       └── nginx.conf.example
-├── tools/                           # 行程体检分析绘图与桌面 BLE 探测工具
+├── tools/                           # 体检分析、多趟趋势、OBDb 导入与桌面 BLE 探测工具
 │   ├── obd_common.py
 │   ├── analyze_obd.py
+│   ├── trend_obd.py
+│   ├── import_obdb.py
 │   ├── ble_probe.py
 │   └── requirements.txt
 ├── docs/                            # 合成数据生成的浅色体检曲线示例图

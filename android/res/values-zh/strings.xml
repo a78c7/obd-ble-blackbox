@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OBD BLE 黑匣子</string>
+    <string name="btn_settings">设置与设备</string>
+    <string name="btn_back">← 返回</string>
+    <string name="btn_connect_now">立即连车</string>
+    <string name="btn_export_local">本地行程导出</string>
+    <string name="btn_test_cloud">测试私有云连通并补传</string>
+    <string name="btn_battery_hint">点击加入电池白名单（保障 Android 后台 3~5 秒秒醒）</string>
+    <string name="banner_bound_fmt">已绑定适配器：%1$s  |  100%% 纯只读安全围栏已启用</string>
+    <string name="banner_unbound">提示：请点击右上角「设置与设备」扫描绑定您的 BLE OBD 盒子</string>
+    <string name="sync_cloud_fmt">云端状态：%1$s  |  本机 %2$d 趟 / 已上传 %3$d 趟</string>
+    <string name="sync_local_fmt">纯本地模式  |  本机已保存 %1$d 趟 CSV（可随时一键分享导出）</string>
+    <string name="last_trip_header">上趟行程速览</string>
+    <string name="last_trip_empty">暂无已封存行程（着车录数后自动生成速览）</string>
+    <string name="metric_rpm">发动机转速</string>
+    <string name="metric_boost">相对增压</string>
+    <string name="metric_timing">点火提前角</string>
+    <string name="metric_iat">进气/中冷后温</string>
+    <string name="metric_coolant">冷却液温度</string>
+    <string name="metric_lambda">宽域空燃比</string>
+    <string name="log_header">实时运行日志</string>
+    <string name="settings_title">设备绑定与设置</string>
+    <string name="card_adapter">1. BLE / SPP OBD 适配器</string>
+    <string name="btn_scan_bind">扫描并绑定 BLE OBD 盒子</string>
+    <string name="btn_unbind">解绑</string>
+    <string name="transport_pref">连接方式偏好：</string>
+    <string name="radio_auto">自动（BLE 优先，失败自动回退 SPP）</string>
+    <string name="radio_ble">仅使用 BLE 低功耗蓝牙（推荐 vLinker MC+ 等）</string>
+    <string name="radio_spp">仅使用经典蓝牙 SPP（需先在系统蓝牙中配对）</string>
+    <string name="card_cloud">2. 数据存储与私有云同步</string>
+    <string name="switch_cloud">启用私有云自动上传（关闭则为纯本地模式）</string>
+    <string name="local_hint">不搭建服务器也能完整使用：关闭开关后所有行程 CSV 保存在本机，主页面可一键分享导出。</string>
+    <string name="label_server_url">HTTPS 服务器地址（不含末尾斜杠）</string>
+    <string name="label_token">鉴权密钥（X-OBD-Token）</string>
+    <string name="label_device_tag">设备/车辆标签（可选，用于区分多台手机）</string>
+    <string name="btn_save_ping">保存并测试服务器连通性</string>
+    <string name="card_power">3. 零耗电唤醒与采样优化</string>
+    <string name="switch_autowake">硬件级 BLE 过滤自动唤醒（上车 3~5 秒开录）</string>
+    <string name="switch_burst">大油门/正增压加速段智能提频（Burst Mode）</string>
+    <string name="btn_whitelist">前往系统设置配置电池白名单（Android 14/15 推荐）</string>
+    <string name="safety_badge">安全声明：本应用内建协议级只读白名单拦截，全程仅执行 OBD/UDS 纯只读查询，绝不向 ECU 发送任何写入、清码或刷写指令。</string>
+    <string name="btn_save_apply">保存配置并应用</string>
+</resources>

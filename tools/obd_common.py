@@ -359,3 +359,58 @@ def parse_uds_1902(payload: bytes) -> List[Dict[str, Any]]:
 def decode_flash_counter(data: bytes) -> Dict[str, Any]:
     u16_list = [_u16(data, i) for i in range(0, len(data) - 1, 2)] if len(data) >= 2 else []
     return {"raw_hex": data.hex(" ").upper(), "u16_values": u16_list}
+
+
+def decode_readiness_0101(payload: bytes) -> Optional[Dict[str, Any]]:
+    """解析 Mode 01 PID 0x01（MIL 故障灯状态、已存故障码数与年检排放监测就绪状态）。"""
+    if len(payload) < 6 or payload[0] != 0x41 or payload[1] != 0x01:
+        return None
+    a, b, c, d = payload[2], payload[3], payload[4], payload[5]
+    mil_on = bool(a & 0x80)
+    dtc_count = a & 0x7F
+    is_diesel = bool(b & 0x08)
+
+    cont_names = ("Misfire", "Fuel System", "Components")
+    non_cont_names = (
+        ("NMHC Catalyst", "NOx/SCR Monitor", "Reserved", "Boost Pressure",
+         "Reserved2", "Exhaust Gas Sensor", "PM Filter", "EGR/VVT System")
+        if is_diesel else
+        ("Catalyst", "Heated Catalyst", "Evaporative System", "Secondary Air System",
+         "A/C Refrigerant", "Oxygen Sensor", "Oxygen Sensor Heater", "EGR/VVT System")
+    )
+
+    supported: List[str] = []
+    incomplete: List[str] = []
+    for bit, name in enumerate(cont_names):
+        if b & (1 << bit):
+            supported.append(name)
+            if b & (1 << (bit + 4)):
+                incomplete.append(name)
+    for bit, name in enumerate(non_cont_names):
+        if name.startswith("Reserved"):
+            continue
+        if c & (1 << bit):
+            supported.append(name)
+            if d & (1 << bit):
+                incomplete.append(name)
+
+    return {
+        "mil_on": mil_on,
+        "dtc_count": dtc_count,
+        "engine_type": "compression_ignition" if is_diesel else "spark_ignition",
+        "supported_monitors": supported,
+        "incomplete_monitors": incomplete,
+        "all_ready": (len(incomplete) == 0) and (not mil_on),
+    }
+
+
+def decode_mode02_pid(pid: int, payload: bytes) -> Optional[Dict[str, Any]]:
+    """解析 Mode 02 冻结帧单通道响应 (42 <pid> <frame_no> <data...>)。"""
+    if len(payload) < 4 or payload[0] != 0x42 or payload[1] != pid:
+        return None
+    if pid == 0x02 and len(payload) >= 5:
+        code = decode_obd_dtc(payload[3], payload[4])
+        return {"name": "Freeze Frame DTC", "value": code, "unit": "", "raw": payload[3:5].hex(" ").upper()}
+    # 复用 Mode 01 解码公式（把 42 <pid> <frame> <data> 重排为 41 <pid> <data>）
+    return decode_mode01_pid(pid, bytes([0x41, pid]) + payload[3:])
+

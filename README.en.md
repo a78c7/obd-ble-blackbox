@@ -27,8 +27,9 @@
 - **Modern Euro-6 / China-6b Extended PIDs + Classic OBD-II**:
   - Full ISO-TP single/multi-frame decoding for `0x34` (wideband current Lambda), `0x3C`/`0x78` (catalyst/EGT), `0x62+0x63` (torque Nm), `0x68` (extended IAT), `0x6D` (multi-frame fuel rail pressure control), `0x70` (target + actual boost pressure), `0x77` (charge air cooler temp CACT), and `0x87` (high-res MAP).
   - Automatically skips UDS NRC `7F xx 78` (Response Pending) frames and never appends frame-truncating suffixes to multi-frame extended PIDs (`>= 0x60`).
-  - **WOT / Positive-Boost Burst Mode**: Automatically prioritizes core power/knock/AFR telemetry and defers slow channels & upload I/O during heavy throttle or positive boost pulls.
-- **Minimal Native Code, Bright Light UI, 2-Second Zero-Gradle Build**: Pure Android SDK Java (no Gradle, no ads, no third-party bloat), pure Python stdlib receiver, bilingual Markdown health reports, and bright high-contrast multi-panel PNG plots.
+  - **Multi-PID Batch Polling + WOT Burst Mode**: Auto-negotiates SAE J1979 multi-PID Mode 01 batch requests (up to 6 fixed-length PIDs per CAN transaction for 2–4× higher Hz, with automatic single-PID fallback on older ECUs), and prioritizes core power/knock/AFR telemetry during heavy throttle or positive boost pulls.
+- **OBDb Community Signalset Bridge & Longitudinal Health Trends**: Supports multi-ECU UDS `0x22` routing (`tx`/`rx` headers such as TCU `7E1` or EV BMS `7E4`) with `tools/import_obdb.py` to import [OBDb](https://github.com/OBDb) v3 vehicle JSON profiles; `tools/trend_obd.py` tracks 12V battery voltage, LTFT drift, and boost/IAT health across weeks of driving.
+- **Minimal Native Code, Auto EN/ZH Bilingual UI, 2-Second Zero-Gradle Build**: Pure Android SDK Java with native `strings.xml` locale switching, on-device **Last Trip Summary** card, pure Python stdlib receiver, bilingual Markdown health reports, and bright high-contrast PNG charts.
 
 ---
 
@@ -82,6 +83,12 @@ python3 tools/analyze_obd.py trip_20261211_120000.csv --lang en
 
 # Optional bright light-mode 4-panel PNG telemetry plot (requires matplotlib)
 python3 tools/analyze_obd.py trip_20261211_120000.csv --lang en --plot
+
+# Multi-trip longitudinal health trend report & chart (12V battery, LTFT drift, boost & IAT)
+python3 tools/trend_obd.py ./trips --probes-dir ./probes --lang en --plot
+
+# Import any GitHub OBDb v3 vehicle signalset into read-only channels.json
+python3 tools/import_obdb.py default.json --merge server/data/channels.json
 ```
 
 ### Option B: Self-Hosted Private Cloud Sync

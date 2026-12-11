@@ -71,14 +71,14 @@ public class SettingsActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         root.addView(top);
 
-        Button btnBack = makeButton("← 返回", "#64748B");
+        Button btnBack = makeButton(getString(R.string.btn_back), "#64748B");
         btnBack.setPadding(dp(12), dp(6), dp(12), dp(6));
         btnBack.setOnClickListener(v -> finish());
         top.addView(btnBack, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)));
 
         TextView title = new TextView(this);
-        title.setText("设备绑定与设置");
+        title.setText(getString(R.string.settings_title));
         title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(Color.parseColor("#0F172A"));
@@ -86,7 +86,7 @@ public class SettingsActivity extends Activity {
         top.addView(title);
 
         // 卡片 1：BLE / SPP 适配器扫描绑定
-        LinearLayout cardAdapter = makeCard(root, "1. BLE / SPP OBD 适配器");
+        LinearLayout cardAdapter = makeCard(root, getString(R.string.card_adapter));
         tvBoundInfo = new TextView(this);
         tvBoundInfo.setTextSize(13);
         tvBoundInfo.setTextColor(Color.parseColor("#334155"));
@@ -97,13 +97,13 @@ public class SettingsActivity extends Activity {
         scanRow.setOrientation(LinearLayout.HORIZONTAL);
         cardAdapter.addView(scanRow);
 
-        Button btnScan = makeButton("扫描并绑定 BLE OBD 盒子", "#0284C7");
+        Button btnScan = makeButton(getString(R.string.btn_scan_bind), "#0284C7");
         btnScan.setOnClickListener(v -> startAdapterScan());
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         slp.rightMargin = dp(8);
         scanRow.addView(btnScan, slp);
 
-        Button btnClear = makeButton("解绑", "#94A3B8");
+        Button btnClear = makeButton(getString(R.string.btn_unbind), "#94A3B8");
         btnClear.setOnClickListener(v -> {
             AppConfig.clearBoundAdapter(this);
             BleWakeManager.disarmHardwareWatch(this);
@@ -113,7 +113,7 @@ public class SettingsActivity extends Activity {
         scanRow.addView(btnClear, new LinearLayout.LayoutParams(dp(76), dp(44)));
 
         TextView tvModeLabel = new TextView(this);
-        tvModeLabel.setText("连接方式偏好：");
+        tvModeLabel.setText(getString(R.string.transport_pref));
         tvModeLabel.setTextSize(13);
         tvModeLabel.setTextColor(Color.parseColor("#475569"));
         tvModeLabel.setPadding(0, dp(12), 0, dp(4));
@@ -121,18 +121,18 @@ public class SettingsActivity extends Activity {
 
         rgTransport = new RadioGroup(this);
         rgTransport.setOrientation(RadioGroup.VERTICAL);
-        rbAuto = makeRadio("自动（BLE 优先，失败自动回退 SPP）");
-        rbBle = makeRadio("仅使用 BLE 低功耗蓝牙（推荐 vLinker MC+ 等）");
-        rbSpp = makeRadio("仅使用经典蓝牙 SPP（需先在系统蓝牙中配对）");
+        rbAuto = makeRadio(getString(R.string.radio_auto));
+        rbBle = makeRadio(getString(R.string.radio_ble));
+        rbSpp = makeRadio(getString(R.string.radio_spp));
         rgTransport.addView(rbAuto);
         rgTransport.addView(rbBle);
         rgTransport.addView(rbSpp);
         cardAdapter.addView(rgTransport);
 
         // 卡片 2：纯本地模式 / 私有云同步
-        LinearLayout cardCloud = makeCard(root, "2. 数据存储与私有云同步");
+        LinearLayout cardCloud = makeCard(root, getString(R.string.card_cloud));
         swCloud = new Switch(this);
-        swCloud.setText("启用私有云自动上传（关闭则为纯本地模式）");
+        swCloud.setText(getString(R.string.switch_cloud));
         swCloud.setTextSize(14);
         swCloud.setTextColor(Color.parseColor("#0F172A"));
         swCloud.setOnCheckedChangeListener((b, checked) ->
@@ -140,7 +140,7 @@ public class SettingsActivity extends Activity {
         cardCloud.addView(swCloud);
 
         TextView tvLocalHint = new TextView(this);
-        tvLocalHint.setText("不搭建服务器也能完整使用：关闭开关后所有行程 CSV 保存在本机，主页面可一键分享导出。");
+        tvLocalHint.setText(getString(R.string.local_hint));
         tvLocalHint.setTextSize(12);
         tvLocalHint.setTextColor(Color.parseColor("#64748B"));
         tvLocalHint.setPadding(0, dp(4), 0, dp(8));
@@ -150,15 +150,15 @@ public class SettingsActivity extends Activity {
         cloudFieldsBox.setOrientation(LinearLayout.VERTICAL);
         cardCloud.addView(cloudFieldsBox);
 
-        etServerUrl = addLabeledInput(cloudFieldsBox, "HTTPS 服务器地址（不含末尾斜杠）",
+        etServerUrl = addLabeledInput(cloudFieldsBox, getString(R.string.label_server_url),
                 "https://your-domain.example.com/obd", InputType.TYPE_TEXT_VARIATION_URI);
-        etToken = addLabeledInput(cloudFieldsBox, "鉴权密钥（X-OBD-Token）",
-                "填写服务端 .env 中的 OBD_AUTH_TOKEN",
+        etToken = addLabeledInput(cloudFieldsBox, getString(R.string.label_token),
+                "OBD_AUTH_TOKEN",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        etDeviceTag = addLabeledInput(cloudFieldsBox, "设备/车辆标签（可选，用于区分多台手机）",
-                "例如 MyCar_Phone", InputType.TYPE_CLASS_TEXT);
+        etDeviceTag = addLabeledInput(cloudFieldsBox, getString(R.string.label_device_tag),
+                "MyCar_Phone", InputType.TYPE_CLASS_TEXT);
 
-        Button btnPing = makeButton("保存并测试服务器连通性", "#0D9488");
+        Button btnPing = makeButton(getString(R.string.btn_save_ping), "#0D9488");
         btnPing.setOnClickListener(v -> {
             if (!saveFieldsOnly()) return;
             tvHealthResult.setText("正在请求 /health ...");
@@ -179,28 +179,28 @@ public class SettingsActivity extends Activity {
         cloudFieldsBox.addView(tvHealthResult);
 
         // 卡片 3：零耗电与采样策略
-        LinearLayout cardPower = makeCard(root, "3. 零耗电唤醒与采样优化");
+        LinearLayout cardPower = makeCard(root, getString(R.string.card_power));
         swAutoWake = new Switch(this);
-        swAutoWake.setText("硬件级 BLE 过滤自动唤醒（上车 3~5 秒开录）");
+        swAutoWake.setText(getString(R.string.switch_autowake));
         swAutoWake.setTextSize(14);
         swAutoWake.setTextColor(Color.parseColor("#0F172A"));
         cardPower.addView(swAutoWake);
 
         swBurst = new Switch(this);
-        swBurst.setText("大油门/正增压加速段智能提频（Burst Mode）");
+        swBurst.setText(getString(R.string.switch_burst));
         swBurst.setTextSize(14);
         swBurst.setTextColor(Color.parseColor("#0F172A"));
         swBurst.setPadding(0, dp(10), 0, dp(10));
         cardPower.addView(swBurst);
 
-        Button btnWhitelist = makeButton("前往系统设置配置电池白名单（Android 14/15 推荐）", "#475569");
+        Button btnWhitelist = makeButton(getString(R.string.btn_whitelist), "#475569");
         btnWhitelist.setOnClickListener(v -> openBatteryWhitelist());
         cardPower.addView(btnWhitelist, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
 
         // 安全声明徽章
         TextView tvSafety = new TextView(this);
-        tvSafety.setText("安全声明：本应用内建协议级只读白名单拦截，全程仅执行 OBD/UDS 纯只读查询，绝不向 ECU 发送任何写入、清码或刷写指令。");
+        tvSafety.setText(getString(R.string.safety_badge));
         tvSafety.setTextSize(12);
         tvSafety.setTextColor(Color.parseColor("#065F46"));
         tvSafety.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -210,7 +210,7 @@ public class SettingsActivity extends Activity {
         safeLp.topMargin = dp(12);
         root.addView(tvSafety, safeLp);
 
-        Button btnSave = makeButton("保存配置并应用", "#0284C7");
+        Button btnSave = makeButton(getString(R.string.btn_save_apply), "#0284C7");
         btnSave.setTextSize(15);
         btnSave.setOnClickListener(v -> {
             if (!saveFieldsOnly()) return;

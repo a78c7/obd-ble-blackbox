@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     private TextView tvStatus;
     private TextView tvSync;
     private TextView tvAdapterBanner;
+    private TextView tvLastTrip;
     private TextView tvRpm, tvBoost, tvTiming, tvIat, tvCoolant, tvLambda;
     private TextView tvLogs;
     private Button btnTestCloud;
@@ -60,23 +61,26 @@ public class MainActivity extends Activity {
             boolean cloudReady = AppConfig.isCloudReady(MainActivity.this);
             int localTrips = countLocalFiles("trips", ".csv");
             if (cloudReady) {
-                tvSync.setText("云端状态：" + st.syncStatus + "  |  本机 " + localTrips + " 趟 / 已上传 " + st.uploadedTrips + " 趟");
+                tvSync.setText(getString(R.string.sync_cloud_fmt, st.syncStatus, localTrips, st.uploadedTrips));
                 btnTestCloud.setVisibility(View.VISIBLE);
             } else {
-                tvSync.setText("纯本地模式  |  本机已保存 " + localTrips + " 趟 CSV（可随时一键分享导出）");
+                tvSync.setText(getString(R.string.sync_local_fmt, localTrips));
                 btnTestCloud.setVisibility(View.GONE);
             }
 
             if (AppConfig.hasBoundAdapter(MainActivity.this)) {
                 String name = AppConfig.getAdapterName(MainActivity.this);
                 String mac = AppConfig.getAdapterMac(MainActivity.this);
-                tvAdapterBanner.setText("已绑定适配器：" + (name.isEmpty() ? mac : (name + " (" + mac + ")"))
-                        + "  |  100% 纯只读安全围栏已启用");
+                String devLabel = name.isEmpty() ? mac : (name + " (" + mac + ")");
+                tvAdapterBanner.setText(getString(R.string.banner_bound_fmt, devLabel));
                 tvAdapterBanner.setTextColor(Color.parseColor("#0F766E"));
             } else {
-                tvAdapterBanner.setText("提示：请点击右上角「设置与设备」扫描绑定您的 BLE OBD 盒子");
+                tvAdapterBanner.setText(getString(R.string.banner_unbound));
                 tvAdapterBanner.setTextColor(Color.parseColor("#B45309"));
             }
+
+            String lastSummary = AppConfig.getLastTripSummary(MainActivity.this);
+            tvLastTrip.setText(lastSummary.isEmpty() ? getString(R.string.last_trip_empty) : lastSummary);
 
             updateBatteryHintVisibility();
 
@@ -145,13 +149,13 @@ public class MainActivity extends Activity {
         root.addView(headerRow);
 
         TextView title = new TextView(this);
-        title.setText("OBD BLE 黑匣子");
+        title.setText(getString(R.string.app_name));
         title.setTextSize(23);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(Color.parseColor("#0F172A"));
         headerRow.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button btnSettings = makeButton("设置与设备", "#1E293B");
+        Button btnSettings = makeButton(getString(R.string.btn_settings), "#1E293B");
         btnSettings.setPadding(dp(14), dp(6), dp(14), dp(6));
         btnSettings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         headerRow.addView(btnSettings, new LinearLayout.LayoutParams(
@@ -179,7 +183,7 @@ public class MainActivity extends Activity {
         tvSync.setPadding(0, 0, 0, dp(10));
         root.addView(tvSync);
 
-        btnBatteryHint = makeButton("点击加入电池白名单（保障 Android 后台 3~5 秒秒醒）", "#D97706");
+        btnBatteryHint = makeButton(getString(R.string.btn_battery_hint), "#D97706");
         btnBatteryHint.setTextSize(12);
         btnBatteryHint.setOnClickListener(v -> openBatteryOptimizationSettings());
         LinearLayout.LayoutParams batLp = new LinearLayout.LayoutParams(
@@ -193,19 +197,42 @@ public class MainActivity extends Activity {
         grid.setRowCount(3);
         root.addView(grid);
 
-        tvRpm = addMetricCard(grid, "发动机转速", "rpm");
-        tvBoost = addMetricCard(grid, "相对增压", "bar");
-        tvTiming = addMetricCard(grid, "点火提前角", "°");
-        tvIat = addMetricCard(grid, "进气/中冷后温", "°C");
-        tvCoolant = addMetricCard(grid, "冷却液温度", "°C");
-        tvLambda = addMetricCard(grid, "宽域空燃比", "λ");
+        tvRpm = addMetricCard(grid, getString(R.string.metric_rpm), "rpm");
+        tvBoost = addMetricCard(grid, getString(R.string.metric_boost), "bar");
+        tvTiming = addMetricCard(grid, getString(R.string.metric_timing), "°");
+        tvIat = addMetricCard(grid, getString(R.string.metric_iat), "°C");
+        tvCoolant = addMetricCard(grid, getString(R.string.metric_coolant), "°C");
+        tvLambda = addMetricCard(grid, getString(R.string.metric_lambda), "λ");
+
+        // 上趟行程本机速览卡（纯本地模式不开电脑也能一眼看懂核心极值）
+        LinearLayout lastCard = new LinearLayout(this);
+        lastCard.setOrientation(LinearLayout.VERTICAL);
+        lastCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+        lastCard.setBackground(roundBox("#FFFFFF", "#E2E8F0", 12));
+        LinearLayout.LayoutParams lastLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lastLp.topMargin = dp(10);
+        root.addView(lastCard, lastLp);
+
+        TextView tvLastTitle = new TextView(this);
+        tvLastTitle.setText(getString(R.string.last_trip_header));
+        tvLastTitle.setTextSize(12);
+        tvLastTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tvLastTitle.setTextColor(Color.parseColor("#475569"));
+        lastCard.addView(tvLastTitle);
+
+        tvLastTrip = new TextView(this);
+        tvLastTrip.setTextSize(12);
+        tvLastTrip.setTextColor(Color.parseColor("#0F172A"));
+        tvLastTrip.setPadding(0, dp(3), 0, 0);
+        lastCard.addView(tvLastTrip);
 
         LinearLayout btnRow = new LinearLayout(this);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        btnRow.setPadding(0, dp(14), 0, dp(8));
+        btnRow.setPadding(0, dp(12), 0, dp(8));
         root.addView(btnRow);
 
-        Button btnWake = makeButton("立即连车", "#0D9488");
+        Button btnWake = makeButton(getString(R.string.btn_connect_now), "#0D9488");
         btnWake.setOnClickListener(v -> {
             if (!AppConfig.hasBoundAdapter(this)) {
                 Toast.makeText(this, "请先在「设置与设备」扫描绑定适配器", Toast.LENGTH_SHORT).show();
@@ -224,12 +251,12 @@ public class MainActivity extends Activity {
         lp1.rightMargin = dp(8);
         btnRow.addView(btnWake, lp1);
 
-        Button btnExport = makeButton("本地行程导出", "#0284C7");
+        Button btnExport = makeButton(getString(R.string.btn_export_local), "#0284C7");
         btnExport.setOnClickListener(v -> showLocalExportDialog());
         LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, dp(46), 1f);
         btnRow.addView(btnExport, lp2);
 
-        btnTestCloud = makeButton("测试私有云连通并补传", "#2563EB");
+        btnTestCloud = makeButton(getString(R.string.btn_test_cloud), "#2563EB");
         btnTestCloud.setOnClickListener(v -> runCloudCheckInline());
         LinearLayout.LayoutParams lpCloud = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
@@ -238,7 +265,7 @@ public class MainActivity extends Activity {
         root.addView(btnTestCloud, lpCloud);
 
         TextView logHeader = new TextView(this);
-        logHeader.setText("实时运行日志");
+        logHeader.setText(getString(R.string.log_header));
         logHeader.setTextSize(14);
         logHeader.setTypeface(Typeface.DEFAULT_BOLD);
         logHeader.setTextColor(Color.parseColor("#334155"));

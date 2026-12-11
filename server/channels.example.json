@@ -7,6 +7,21 @@
     {
       "id": "uds_oil_temp_c",
       "did": "F45C",
+      "tx": "7E0",
+      "rx": "7E8",
+      "byte_offset": 0,
+      "byte_len": 1,
+      "scale": 1.0,
+      "offset": -40.0,
+      "signed": false
+    },
+    {
+      "id": "tcu_fluid_temp_c",
+      "did": "F405",
+      "tx": "7E1",
+      "rx": "7E9",
+      "byte_offset": 0,
+      "byte_len": 1,
       "scale": 1.0,
       "offset": -40.0,
       "signed": false

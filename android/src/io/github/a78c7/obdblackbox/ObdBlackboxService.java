@@ -363,17 +363,26 @@ public class ObdBlackboxService extends Service {
         final boolean is11BitDirect;
         final String expectedHdr;
         final ObdProtocol.PollingPlan plan;
+        final ObdProtocol.BatchPlan fastBatch;
+        final ObdProtocol.BatchPlan burstBatch;
+        final ObdProtocol.BatchPlan slowBatch;
+        final boolean multiPidBatch;
         final boolean discovered;
 
-        BusDiscovery(boolean is11BitDirect, String expectedHdr, ObdProtocol.PollingPlan plan, boolean discovered) {
+        BusDiscovery(boolean is11BitDirect, String expectedHdr, ObdProtocol.PollingPlan plan,
+                     boolean multiPidBatch, boolean discovered) {
             this.is11BitDirect = is11BitDirect;
             this.expectedHdr = expectedHdr;
             this.plan = plan;
+            this.fastBatch = ObdProtocol.partitionBatchablePids(plan.fastPids);
+            this.burstBatch = ObdProtocol.partitionBatchablePids(plan.burstPids);
+            this.slowBatch = ObdProtocol.partitionBatchablePids(plan.slowPids);
+            this.multiPidBatch = multiPidBatch;
             this.discovered = discovered;
         }
     }
 
-    /** 探测车辆总线协议、ECU 身份证与全量 Mode 01 支持位图（支持上车早于点火时的延迟补探）。 */
+    /** 探测车辆总线协议、ECU 身份证、Mode 01 支持位图与多 PID 合并批查能力（支持早唤醒延迟补探）。 */
     private BusDiscovery runBusDiscovery(ElmTransport elm, String volt, boolean logIfEmpty) throws Exception {
         elm.send("ATSP6", 1200);
         elm.send("ATSH 7DF", 600);
@@ -397,13 +406,29 @@ public class ObdBlackboxService extends Service {
         Set<Integer> supported = discoverSupportedPids(elm, expectedHdr);
         ObdProtocol.PollingPlan plan = ObdProtocol.selectPollingPlan(supported);
         boolean ok = !supported.isEmpty();
+
+        // 自动试探 ECU 是否支持 SAE J1979 Mode 01 多 PID 单包合并查询（兼容则 2~4x 提速，不支持自动退回单查）
+        boolean multiPidOk = false;
         if (ok) {
-            LIVE.addLog("总线识别完成 (" + (is11BitDirect ? "11-bit" : "Auto") + "): 高频 "
+            ObdProtocol.BatchPlan testPlan = ObdProtocol.partitionBatchablePids(plan.fastPids);
+            if (!testPlan.batches.isEmpty()) {
+                try {
+                    String batchCmd = ObdProtocol.buildMultiMode01Command(testPlan.batches.get(0));
+                    String rawBatch = elm.send(batchCmd, 900);
+                    Map<Integer, Double> parsed = ObdProtocol.parseMultiMode01(
+                            ObdProtocol.parseIsoTp(rawBatch, expectedHdr));
+                    multiPidOk = parsed.size() >= 2;
+                } catch (Exception ignored) {
+                    multiPidOk = false;
+                }
+            }
+            LIVE.addLog("总线识别完成 (" + (is11BitDirect ? "11-bit" : "Auto")
+                    + (multiPidOk ? " · 多PID合包提速" : " · 单PID兼容") + "): 高频 "
                     + plan.fastPids.size() + " | 提频 " + plan.burstPids.size() + " | 低频 " + plan.slowPids.size());
         } else if (logIfEmpty) {
             LIVE.addLog("ECU 尚未上电响应（等待点火启动后自动补全全量通道）");
         }
-        return new BusDiscovery(is11BitDirect, expectedHdr, plan, ok);
+        return new BusDiscovery(is11BitDirect, expectedHdr, plan, multiPidOk, ok);
     }
 
     private void runConnectedSession(ElmTransport elm) throws Exception {
@@ -432,6 +457,10 @@ public class ObdBlackboxService extends Service {
         long burstUntilMs = 0;
         int emptyReplies = 0;
         int cycle = 0;
+        double tripMaxRpm = 0.0;
+        double tripMaxBoost = -9.9;
+        double tripMaxCoolant = -99.0;
+        double tripMaxIat = -99.0;
         Map<Integer, Double> slowCache = new HashMap<>();
 
         try {
@@ -440,24 +469,45 @@ public class ObdBlackboxService extends Service {
                 boolean inBurst = AppConfig.isBurstModeEnabled(this) && nowLoop < burstUntilMs;
                 LIVE.burstActive = inBurst;
 
-                List<Integer> loopPids = inBurst ? bus.plan.burstPids : bus.plan.fastPids;
                 Map<Integer, Double> snap = new HashMap<>();
                 ObdProtocol.Pid70Boost pid70 = null;
                 int gotAny = 0;
 
-                for (int p : loopPids) {
-                    String cmd = ObdProtocol.buildMode01Command(p);
-                    String raw = elm.send(cmd, 650);
-                    if (!raw.isEmpty()) gotAny++;
-                    int[] payload = ObdProtocol.parseIsoTp(raw, bus.expectedHdr);
-                    if (p == 0x70) {
-                        pid70 = ObdProtocol.decodePid70(payload);
-                        if (pid70 != null && pid70.actualKpa != null) {
-                            snap.put(0x70, pid70.actualKpa);
+                if (bus.multiPidBatch) {
+                    ObdProtocol.BatchPlan bp = inBurst ? bus.burstBatch : bus.fastBatch;
+                    for (List<Integer> batch : bp.batches) {
+                        String raw = elm.send(ObdProtocol.buildMultiMode01Command(batch), 800);
+                        if (!raw.isEmpty()) gotAny++;
+                        snap.putAll(ObdProtocol.parseMultiMode01(ObdProtocol.parseIsoTp(raw, bus.expectedHdr)));
+                    }
+                    for (int p : bp.singles) {
+                        String raw = elm.send(ObdProtocol.buildMode01Command(p), 650);
+                        if (!raw.isEmpty()) gotAny++;
+                        int[] payload = ObdProtocol.parseIsoTp(raw, bus.expectedHdr);
+                        if (p == 0x70) {
+                            pid70 = ObdProtocol.decodePid70(payload);
+                            if (pid70 != null && pid70.actualKpa != null) snap.put(0x70, pid70.actualKpa);
+                        } else {
+                            Double v = ObdProtocol.decodeStdPid(p, payload);
+                            if (v != null) snap.put(p, v);
                         }
-                    } else {
-                        Double v = ObdProtocol.decodeStdPid(p, payload);
-                        if (v != null) snap.put(p, v);
+                    }
+                } else {
+                    List<Integer> loopPids = inBurst ? bus.plan.burstPids : bus.plan.fastPids;
+                    for (int p : loopPids) {
+                        String cmd = ObdProtocol.buildMode01Command(p);
+                        String raw = elm.send(cmd, 650);
+                        if (!raw.isEmpty()) gotAny++;
+                        int[] payload = ObdProtocol.parseIsoTp(raw, bus.expectedHdr);
+                        if (p == 0x70) {
+                            pid70 = ObdProtocol.decodePid70(payload);
+                            if (pid70 != null && pid70.actualKpa != null) {
+                                snap.put(0x70, pid70.actualKpa);
+                            }
+                        } else {
+                            Double v = ObdProtocol.decodeStdPid(p, payload);
+                            if (v != null) snap.put(p, v);
+                        }
                     }
                 }
 
@@ -484,25 +534,53 @@ public class ObdBlackboxService extends Service {
 
                 int slowPeriod = inBurst ? 25 : 5;
                 if (cycle % slowPeriod == 0) {
-                    for (int p : bus.plan.slowPids) {
-                        String cmd = ObdProtocol.buildMode01Command(p);
-                        String raw = elm.send(cmd, 650);
-                        Double v = ObdProtocol.decodeStdPid(p, ObdProtocol.parseIsoTp(raw, bus.expectedHdr));
-                        if (v != null) slowCache.put(p, v);
+                    if (bus.multiPidBatch) {
+                        for (List<Integer> batch : bus.slowBatch.batches) {
+                            String raw = elm.send(ObdProtocol.buildMultiMode01Command(batch), 800);
+                            slowCache.putAll(ObdProtocol.parseMultiMode01(ObdProtocol.parseIsoTp(raw, bus.expectedHdr)));
+                        }
+                        for (int p : bus.slowBatch.singles) {
+                            String raw = elm.send(ObdProtocol.buildMode01Command(p), 650);
+                            Double v = ObdProtocol.decodeStdPid(p, ObdProtocol.parseIsoTp(raw, bus.expectedHdr));
+                            if (v != null) slowCache.put(p, v);
+                        }
+                    } else {
+                        for (int p : bus.plan.slowPids) {
+                            String cmd = ObdProtocol.buildMode01Command(p);
+                            String raw = elm.send(cmd, 650);
+                            Double v = ObdProtocol.decodeStdPid(p, ObdProtocol.parseIsoTp(raw, bus.expectedHdr));
+                            if (v != null) slowCache.put(p, v);
+                        }
                     }
                 }
                 snap.putAll(slowCache);
 
                 Map<String, Double> udsSnap = new HashMap<>();
                 if (!udsChannels.isEmpty() && !inBurst && bus.is11BitDirect) {
+                    String curTx = "7E0";
+                    String curRx = "7E8";
                     for (ObdProtocol.UdsChannel ch : udsChannels) {
                         try {
-                            String raw = elm.send("22" + ch.did, 500);
-                            Double v = ObdProtocol.decodeUdsDid(ch, ObdProtocol.parseIsoTp(raw, "7E8"));
+                            if (!curTx.equals(ch.txHeader)) {
+                                elm.send("ATSH " + ch.txHeader, 500);
+                                curTx = ch.txHeader;
+                            }
+                            if (!curRx.equals(ch.rxHeader)) {
+                                elm.send("ATCRA " + ch.rxHeader, 500);
+                                curRx = ch.rxHeader;
+                            }
+                            String raw = elm.send("22" + ch.did, 550);
+                            Double v = ObdProtocol.decodeUdsDid(ch, ObdProtocol.parseIsoTp(raw, curRx));
                             if (v != null) udsSnap.put(ch.id, v);
                         } catch (Exception ignored) {
                             // 单条动态 UDS 通道异常绝不影响主录数循环
                         }
+                    }
+                    if (!"7E0".equals(curTx)) {
+                        try { elm.send("ATSH 7E0", 500); } catch (Exception ignored) {}
+                    }
+                    if (!"7E8".equals(curRx)) {
+                        try { elm.send("ATCRA 7E8", 500); } catch (Exception ignored) {}
                     }
                 }
 
@@ -560,6 +638,10 @@ public class ObdBlackboxService extends Service {
                         writer.newLine();
                         tripStartMs = now;
                         lastUploadMs = now;
+                        tripMaxRpm = 0.0;
+                        tripMaxBoost = -9.9;
+                        tripMaxCoolant = -99.0;
+                        tripMaxIat = -99.0;
                         LIVE.currentRows = 0;
                         LIVE.recording = true;
                         LIVE.statusText = "正在自动录数: " + tripId;
@@ -597,6 +679,11 @@ public class ObdBlackboxService extends Service {
                     writer.write(line.toString());
                     writer.newLine();
                     LIVE.currentRows++;
+                    if (rpm != null && rpm > tripMaxRpm) tripMaxRpm = rpm;
+                    if (boostBar != null && boostBar > tripMaxBoost) tripMaxBoost = boostBar;
+                    Double coolNow = snap.get(0x05);
+                    if (coolNow != null && coolNow > tripMaxCoolant) tripMaxCoolant = coolNow;
+                    if (iat != null && iat > tripMaxIat) tripMaxIat = iat;
 
                     if (LIVE.currentRows % 10 == 0) {
                         writer.flush();
@@ -638,6 +725,11 @@ public class ObdBlackboxService extends Service {
                 cycle++;
             }
         } finally {
+            if (tripStartMs > 0 && LIVE.currentRows >= 2) {
+                long durSec = Math.max(1L, (System.currentTimeMillis() - tripStartMs) / 1000L);
+                String summary = formatTripSummary(durSec, LIVE.currentRows, tripMaxRpm, tripMaxBoost, tripMaxCoolant, tripMaxIat, volt);
+                AppConfig.saveLastTripSummary(this, summary);
+            }
             if (writer != null) {
                 try {
                     writer.flush();
@@ -646,6 +738,19 @@ public class ObdBlackboxService extends Service {
                 }
             }
         }
+    }
+
+    private static String formatTripSummary(long durSec, int rows, double maxRpm, double maxBoost,
+                                            double maxCoolant, double maxIat, String volt) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(new SimpleDateFormat("MM-dd HH:mm", Locale.US).format(new Date()))
+                .append("  |  ").append(durSec).append("s (").append(rows).append(" rows)");
+        if (maxRpm > 0) sb.append(String.format(Locale.US, "  |  RPM %.0f", maxRpm));
+        if (maxBoost > -5.0) sb.append(String.format(Locale.US, "  |  Boost %+.2f bar", maxBoost));
+        if (maxCoolant > -50.0) sb.append(String.format(Locale.US, "  |  Coolant %.0f°C", maxCoolant));
+        if (maxIat > -50.0) sb.append(String.format(Locale.US, "  |  IAT %.0f°C", maxIat));
+        if (volt != null && !volt.trim().isEmpty()) sb.append("  |  ").append(volt.trim());
+        return sb.toString();
     }
 
     private Set<Integer> discoverSupportedPids(ElmTransport elm, String expectedHdr) throws Exception {

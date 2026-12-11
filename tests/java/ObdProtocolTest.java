@@ -3,6 +3,7 @@ package io.github.a78c7.obdblackbox;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -207,6 +208,33 @@ public final class ObdProtocolTest {
             badDidRejected = true;
         }
         assertTrue(badDidRejected, "UdsChannel 构造器必须拦截含控制字符的非法 DID");
+
+        // 多 ECU UDS (tx/rx + byteOffset + byteLen) 兼容 OBDb 信号集
+        ObdProtocol.UdsChannel chTcu = new ObdProtocol.UdsChannel("tcu_temp", "1234", 0.5, -40.0, false, "7E1", "7E9", 1, 2);
+        assertEquals("7E1", chTcu.txHeader, "UDS tx header");
+        assertEquals("7E9", chTcu.rxHeader, "UDS rx header");
+        // payload: 62 12 34 [skip 0xAA] [0x00 0xF0 = 240 -> 240*0.5 - 40 = 80.0]
+        assertNear(80.0, ObdProtocol.decodeUdsDid(chTcu, new int[]{0x62, 0x12, 0x34, 0xAA, 0x00, 0xF0}), 0.01, "UDS 字节偏移解码");
+
+        // Multi-PID Mode 01 批量拆分与合包解析
+        ObdProtocol.BatchPlan bp = ObdProtocol.partitionBatchablePids(
+                Arrays.asList(0x0C, 0x87, 0x70, 0x0E, 0x77, 0x11, 0x34, 0x6D, 0x04));
+        assertEquals(1, bp.batches.size(), "5 个固定长 PID 应打进 1 个批量请求");
+        assertEquals(4, bp.singles.size(), "4 个可变长扩展 PID 应单独查询防截断");
+        String multiCmd = ObdProtocol.buildMultiMode01Command(Arrays.asList(0x0C, 0x0E, 0x11, 0x34));
+        assertEquals("010C0E1134", multiCmd, "多 PID 批查命令不含 1 截断后缀");
+        assertTrue(ReadOnlyGuard.isReadOnly(multiCmd), "多 PID 批查命令应通过只读围栏");
+
+        // 模拟多帧 ISO-TP 返回 0x0C(700rpm) + 0x0E(8.0deg) + 0x11(25.1%) + 0x34(1.000 Lambda)
+        String rawMulti = ""
+                + "7E8 10 0D 41 0C 0A F0 0E 90\r\n"
+                + "7E8 21 11 40 34 80 00 80 00\r\n";
+        Map<Integer, Double> multiMap = ObdProtocol.parseMultiMode01(ObdProtocol.parseIsoTp(rawMulti, "7E8"));
+        assertEquals(4, multiMap.size(), "应完整解出 4 个合包 PID");
+        assertNear(700.0, multiMap.get(0x0C), 0.01, "合包 RPM");
+        assertNear(8.0, multiMap.get(0x0E), 0.01, "合包点火角");
+        assertNear(25.1, multiMap.get(0x11), 0.1, "合包节气门");
+        assertNear(1.0, multiMap.get(0x34), 0.001, "合包宽域 Lambda");
 
         // ConfigValidator 校验
         assertEquals("AA:BB:CC:DD:EE:FF", ConfigValidator.normalizeMac("aa-bb-cc-dd-ee-ff "), "MAC 标准化");

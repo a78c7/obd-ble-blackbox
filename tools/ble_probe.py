@@ -30,6 +30,8 @@ from obd_common import (
     bytes_to_readable,
     decode_flash_counter,
     decode_mode01_pid,
+    decode_mode02_pid,
+    decode_readiness_0101,
     decode_supported_pids,
     mask_vin,
     parse_isotp_payload,
@@ -235,13 +237,30 @@ def render_probe_markdown(report: Dict[str, Any]) -> str:
             )
 
     lines.append("")
-    lines.append("## 2. Standard OBD-II DTCs (Mode 03 / 07 / 0A)")
+    lines.append("## 2. Emissions Readiness (Mode 01 01) & Standard OBD-II DTCs (Mode 03 / 07 / 0A)")
+    rd = report.get("readiness")
+    if isinstance(rd, dict) and rd:
+        lines.append(
+            f"- **MIL (Check Engine Light)**: `{'ON' if rd.get('mil_on') else 'OFF'}` | "
+            f"**Stored DTC Count**: `{rd.get('dtc_count', 0)}` | "
+            f"**Monitors Ready**: `{'YES' if rd.get('all_ready') else 'INCOMPLETE'}`"
+        )
+        inc = rd.get("incomplete_monitors", [])
+        if inc:
+            lines.append(f"- **Incomplete Monitors**: `{', '.join(inc)}`")
     for k in ("confirmed", "pending", "permanent"):
         codes = report.get("obd_dtcs", {}).get(k, [])
         lines.append(f"- **{k}**: `{', '.join(codes) if codes else 'None'}`")
 
+    ff = report.get("freeze_frame", {})
+    if ff:
+        lines.append("")
+        lines.append("## 3. Freeze Frame Snapshot (Mode 02)")
+        for pid_hex, item in ff.items():
+            lines.append(f"- `{pid_hex}` {item['name']}: **{item['value']} {item['unit']}**".rstrip())
+
     lines.append("")
-    lines.append("## 3. Mode 01 Live Snapshot")
+    lines.append("## 4. Mode 01 Live Snapshot")
     for pid_hex, item in report.get("mode01_snapshot", {}).items():
         if "value" in item:
             lines.append(f"- `{pid_hex}` {item['name']}: **{item['value']} {item['unit']}**")
@@ -280,7 +299,9 @@ async def run_probe(args: argparse.Namespace) -> int:
         "adapter": {},
         "mode09": {},
         "ecus": {},
+        "readiness": {},
         "obd_dtcs": {},
+        "freeze_frame": {},
         "supported_mode01_pids": [],
         "mode01_snapshot": {},
     }
@@ -321,10 +342,27 @@ async def run_probe(args: argparse.Namespace) -> int:
                     hex_str = "(masked)"
                 report["mode09"][name] = {"text": text, "hex": hex_str}
 
+        # Mode 01 01 排放就绪状态与故障灯状态（年检/二手车体检核心）
+        raw_0101 = await elm.cmd("01 01", timeout=2.5)
+        rd = decode_readiness_0101(parse_isotp_payload(raw_0101))
+        if rd:
+            report["readiness"] = rd
+
         for mode, label in (("03", "confirmed"), ("07", "pending"), ("0A", "permanent")):
             raw = await elm.cmd(mode, timeout=3.0)
             payload = parse_isotp_payload(raw)
             report["obd_dtcs"][label] = parse_obd_dtcs(int(mode, 16) + 0x40, payload)
+
+        # 若亮故障灯或存在故障码，顺带纯只读读取 Mode 02 冻结帧上下文（记录故障发生瞬间的工况）
+        has_dtc = bool(rd and (rd.get("mil_on") or rd.get("dtc_count", 0) > 0)) or any(
+            report["obd_dtcs"].get(k) for k in ("confirmed", "pending")
+        )
+        if has_dtc:
+            for ff_pid in (0x02, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0F):
+                raw_ff = await elm.cmd(f"02 {ff_pid:02X} 00", timeout=2.0)
+                dec_ff = decode_mode02_pid(ff_pid, parse_isotp_payload(raw_ff))
+                if dec_ff:
+                    report["freeze_frame"][f"0x{ff_pid:02X}"] = dec_ff
 
         # 先检测当前车辆是否为 11-bit CAN (7E8 响应)，避免 --protocol auto 在 29-bit 车型上错发 11-bit ATSH 7E0/7DF
         probe_0100 = await elm.cmd("01 00", timeout=2.5)

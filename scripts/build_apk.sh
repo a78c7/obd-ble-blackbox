@@ -96,12 +96,18 @@ rm -rf "${BUILD_DIR}/gen" "${BUILD_DIR}/classes" "${BUILD_DIR}/dex" \
        "${BUILD_DIR}/unsigned.apk" "${BUILD_DIR}/aligned.apk"
 mkdir -p "${BUILD_DIR}/gen" "${BUILD_DIR}/classes" "${BUILD_DIR}/dex"
 
-echo "[1/5] aapt2 编译打包 AndroidManifest..."
+echo "[1/5] aapt2 编译多语言资源并打包 AndroidManifest..."
+RES_ARG=()
+if [ -d "${APP_DIR}/res" ]; then
+  "${BT_DIR}/aapt2" compile --dir "${APP_DIR}/res" -o "${BUILD_DIR}/res.zip"
+  RES_ARG=("${BUILD_DIR}/res.zip")
+fi
 "${BT_DIR}/aapt2" link \
   -I "${ANDROID_JAR}" \
   --manifest "${APP_DIR}/AndroidManifest.xml" \
   --java "${BUILD_DIR}/gen" \
-  -o "${BUILD_DIR}/unsigned.apk"
+  -o "${BUILD_DIR}/unsigned.apk" \
+  "${RES_ARG[@]}"
 
 echo "[2/5] javac 编译纯原生 Java 源码 (--release 11)..."
 JAVA_FILES=$(find "${APP_DIR}/src" "${BUILD_DIR}/gen" -name "*.java" | sort)

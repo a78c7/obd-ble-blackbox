@@ -2,10 +2,13 @@ package io.github.a78c7.obdblackbox;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -29,19 +32,53 @@ public final class ObdProtocol {
         public final double scale;
         public final double offset;
         public final boolean signed;
+        public final String txHeader;
+        public final String rxHeader;
+        public final int byteOffset;
+        public final int byteLen; // 0 = auto (1/2/4)
 
         public UdsChannel(String id, String did, double scale, double offset, boolean signed) {
+            this(id, did, scale, offset, signed, "7E0", "7E8", 0, 0);
+        }
+
+        public UdsChannel(String id, String did, double scale, double offset, boolean signed,
+                          String txHeader, String rxHeader, int byteOffset, int byteLen) {
             if (id == null || !id.matches("^[0-9A-Za-z_]{1,48}$")) {
                 throw new IllegalArgumentException("Invalid UDS channel id");
             }
             if (did == null || !did.matches("^[0-9A-Fa-f]{4}$")) {
                 throw new IllegalArgumentException("Invalid UDS DID");
             }
+            String tx = (txHeader == null || txHeader.trim().isEmpty()) ? "7E0" : txHeader.trim().toUpperCase(Locale.US);
+            String rx = (rxHeader == null || rxHeader.trim().isEmpty()) ? "7E8" : rxHeader.trim().toUpperCase(Locale.US);
+            if (!tx.matches("^[0-9A-F]{3,8}$") || !rx.matches("^[0-9A-F]{3,8}$")) {
+                throw new IllegalArgumentException("Invalid UDS CAN tx/rx header");
+            }
+            if (byteOffset < 0 || byteOffset > 64) {
+                throw new IllegalArgumentException("Invalid UDS byteOffset");
+            }
+            if (byteLen != 0 && byteLen != 1 && byteLen != 2 && byteLen != 4) {
+                throw new IllegalArgumentException("Invalid UDS byteLen (must be 0, 1, 2, or 4)");
+            }
             this.id = id;
             this.did = did.toUpperCase(Locale.US);
             this.scale = scale;
             this.offset = offset;
             this.signed = signed;
+            this.txHeader = tx;
+            this.rxHeader = rx;
+            this.byteOffset = byteOffset;
+            this.byteLen = byteLen;
+        }
+    }
+
+    public static final class BatchPlan {
+        public final List<List<Integer>> batches;
+        public final List<Integer> singles;
+
+        public BatchPlan(List<List<Integer>> batches, List<Integer> singles) {
+            this.batches = Collections.unmodifiableList(batches);
+            this.singles = Collections.unmodifiableList(singles);
         }
     }
 
@@ -90,6 +127,109 @@ public final class ObdProtocol {
             return String.format(Locale.US, "01%02X", pid);
         }
         return String.format(Locale.US, "01%02X1", pid);
+    }
+
+    /** 返回固定长度标准 Mode 01 PID 的 SAE J1979 字节数；可变长扩展 PID (>= 0x60) 返回 -1（单查不合包）。 */
+    public static int fixedMode01DataLen(int pid) {
+        switch (pid) {
+            case 0x04:
+            case 0x05:
+            case 0x06:
+            case 0x07:
+            case 0x08:
+            case 0x09:
+            case 0x0B:
+            case 0x0D:
+            case 0x0E:
+            case 0x0F:
+            case 0x11:
+            case 0x33:
+            case 0x45:
+            case 0x46:
+            case 0x49:
+            case 0x5C:
+                return 1;
+            case 0x0C:
+            case 0x10:
+            case 0x23:
+            case 0x3C:
+            case 0x3D:
+            case 0x42:
+            case 0x43:
+            case 0x44:
+            case 0x59:
+                return 2;
+            case 0x24:
+            case 0x25:
+            case 0x34:
+                return 4;
+            default:
+                return -1;
+        }
+    }
+
+    /** 将待查询 PID 拆分为每组最多 6 个固定长 PID 的批量包 + 需单查的可变长扩展 PID。 */
+    public static BatchPlan partitionBatchablePids(List<Integer> pids) {
+        List<Integer> batchable = new ArrayList<>();
+        List<Integer> singles = new ArrayList<>();
+        if (pids != null) {
+            for (int p : pids) {
+                if (fixedMode01DataLen(p) > 0) {
+                    batchable.add(p);
+                } else {
+                    singles.add(p);
+                }
+            }
+        }
+        List<List<Integer>> batches = new ArrayList<>();
+        for (int i = 0; i < batchable.size(); i += 6) {
+            int end = Math.min(i + 6, batchable.size());
+            List<Integer> chunk = new ArrayList<>(batchable.subList(i, end));
+            if (chunk.size() == 1) {
+                singles.add(chunk.get(0));
+            } else {
+                batches.add(Collections.unmodifiableList(chunk));
+            }
+        }
+        return new BatchPlan(batches, singles);
+    }
+
+    /** 构造 SAE J1979 多 PID 合并查询指令（如 010C0E1134），多帧响应不附加 '1' 后缀。 */
+    public static String buildMultiMode01Command(List<Integer> pids) {
+        if (pids == null || pids.isEmpty()) return "";
+        if (pids.size() == 1) return buildMode01Command(pids.get(0));
+        StringBuilder sb = new StringBuilder("01");
+        int count = Math.min(6, pids.size());
+        for (int i = 0; i < count; i++) {
+            sb.append(String.format(Locale.US, "%02X", pids.get(i)));
+        }
+        return sb.toString();
+    }
+
+    /** 解析多 PID 合并 Mode 01 ISO-TP 响应负载 (41 <pid1> <data1...> <pid2> <data2...> ...)。 */
+    public static Map<Integer, Double> parseMultiMode01(int[] payload) {
+        Map<Integer, Double> out = new LinkedHashMap<>();
+        if (payload == null || payload.length < 3 || payload[0] != 0x41) {
+            return out;
+        }
+        int idx = 1;
+        while (idx < payload.length) {
+            int pid = payload[idx];
+            int dataLen = fixedMode01DataLen(pid);
+            if (dataLen <= 0 || idx + 1 + dataLen > payload.length) {
+                break;
+            }
+            int[] slice = new int[2 + dataLen];
+            slice[0] = 0x41;
+            slice[1] = pid;
+            System.arraycopy(payload, idx + 1, slice, 2, dataLen);
+            Double val = decodeStdPid(pid, slice);
+            if (val != null) {
+                out.put(pid, val);
+            }
+            idx += 1 + dataLen;
+        }
+        return out;
     }
 
     /**
@@ -491,22 +631,32 @@ public final class ObdProtocol {
         return new Pid6dRail(target, actual, temp);
     }
 
-    /** 解析 UDS 0x22 动态通道响应（支持 1 / 2 / 4 字节有符号或无符号大端数值）。 */
+    /** 解析 UDS 0x22 动态通道响应（支持可选字节偏移与 1 / 2 / 4 字节大端有符号/无符号数值，兼容 OBDb 信号集）。 */
     public static Double decodeUdsDid(UdsChannel ch, int[] payload) {
         if (ch == null || ch.did == null || ch.did.length() != 4) return null;
         if (payload == null || payload.length < 4 || payload[0] != 0x62) return null;
         int d0 = Integer.parseInt(ch.did.substring(0, 2), 16);
         int d1 = Integer.parseInt(ch.did.substring(2, 4), 16);
         if (payload[1] != d0 || payload[2] != d1) return null;
-        int dataLen = payload.length - 3;
+        int start = 3 + ch.byteOffset;
+        int avail = payload.length - start;
+        if (avail <= 0) return null;
+
+        int useLen = ch.byteLen;
+        if (useLen == 0) {
+            useLen = (avail == 1) ? 1 : (avail >= 4 ? 4 : 2);
+        }
+        if (avail < useLen) return null;
+
         long raw;
-        if (dataLen == 1) {
-            raw = ch.signed ? (byte) payload[3] : payload[3];
-        } else if (dataLen >= 4) {
-            int val32 = (payload[3] << 24) | (payload[4] << 16) | (payload[5] << 8) | payload[6];
+        if (useLen == 1) {
+            raw = ch.signed ? (byte) payload[start] : payload[start];
+        } else if (useLen == 4) {
+            int val32 = (payload[start] << 24) | (payload[start + 1] << 16)
+                    | (payload[start + 2] << 8) | payload[start + 3];
             raw = ch.signed ? (long) val32 : (val32 & 0xFFFFFFFFL);
         } else {
-            int val16 = (payload[3] << 8) | payload[4];
+            int val16 = (payload[start] << 8) | payload[start + 1];
             raw = ch.signed ? (short) val16 : val16;
         }
         return raw * ch.scale + ch.offset;

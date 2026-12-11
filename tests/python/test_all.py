@@ -25,8 +25,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "server"))
 
 import analyze_obd  # noqa: E402
+import import_obdb  # noqa: E402
 import obd_common  # noqa: E402
 import server  # noqa: E402
+import trend_obd  # noqa: E402
 
 
 class TestObdCommonProtocol(unittest.TestCase):
@@ -452,6 +454,108 @@ class TestAnalyzerAndLightChart(unittest.TestCase):
             if importlib.util.find_spec("matplotlib") is not None:
                 png_out = Path(tmp) / "trip_chart.png"
                 _, _, chart = analyze_obd.analyze_file(csv_path, lang="zh", plot=True, out_png=png_out)
+                self.assertIsNotNone(chart)
+                self.assertTrue(chart.is_file())
+                self.assertGreater(chart.stat().st_size, 20_000)
+
+
+class TestV11ReadinessObdbAndTrends(unittest.TestCase):
+    def test_readiness_0101_and_freeze_frame_02(self) -> None:
+        # 41 01 82 07 65 01 -> MIL ON, 2 DTCs, Spark, Catalyst incomplete
+        rd = obd_common.decode_readiness_0101(bytes.fromhex("410182076501"))
+        self.assertIsNotNone(rd)
+        self.assertTrue(rd["mil_on"])
+        self.assertEqual(rd["dtc_count"], 2)
+        self.assertIn("Catalyst", rd["incomplete_monitors"])
+        self.assertFalse(rd["all_ready"])
+
+        # All ready: MIL OFF, 0 DTC, incomplete masks 0
+        rd_ok = obd_common.decode_readiness_0101(bytes.fromhex("410100076500"))
+        self.assertTrue(rd_ok["all_ready"])
+
+        # Mode 02 Freeze Frame DTC (P0301) & RPM (2000 rpm)
+        ff_dtc = obd_common.decode_mode02_pid(0x02, bytes.fromhex("4202000301"))
+        self.assertEqual(ff_dtc["value"], "P0301")
+        ff_rpm = obd_common.decode_mode02_pid(0x0C, bytes.fromhex("420C001F40"))
+        self.assertEqual(ff_rpm["value"], 2000.0)
+
+    def test_obdb_signalset_importer(self) -> None:
+        sample_obdb = {
+            "commands": [
+                {
+                    "hdr": "7E1",
+                    "cmd": {"22": "1940"},
+                    "signals": [
+                        {"id": "TCU_OIL_TEMP", "name": "Transmission Temp", "fmt": {"len": 16, "bix": 8, "mul": 1, "div": 10, "add": -40, "unit": "C"}},
+                        {"id": "UNALIGNED_FLAG", "name": "Bit Flag", "fmt": {"len": 1, "bix": 3}},
+                    ],
+                },
+                {
+                    "hdr": "7E4",
+                    "rax": "7EC",
+                    "cmd": {"22": "2002"},
+                    "signals": [
+                        {"id": "HV_BATT_SOC", "name": "Battery SoC", "fmt": {"len": 8, "bix": 0, "mul": 100, "div": 255, "unit": "%"}},
+                    ],
+                },
+                {
+                    "hdr": "7E0",
+                    "cmd": {"01": "0C"},  # 非 22 指令应忽略
+                    "signals": [{"id": "RPM", "fmt": {"len": 16}}],
+                },
+            ]
+        }
+        chs = import_obdb.convert_obdb_signalset(sample_obdb)
+        self.assertEqual(len(chs), 2)
+        self.assertEqual(chs[0]["id"], "tcu_oil_temp")
+        self.assertEqual(chs[0]["tx"], "7E1")
+        self.assertEqual(chs[0]["rx"], "7E9")
+        self.assertEqual(chs[0]["byte_offset"], 1)
+        self.assertEqual(chs[0]["byte_len"], 2)
+        self.assertAlmostEqual(chs[0]["scale"], 0.1)
+        self.assertEqual(chs[1]["tx"], "7E4")
+        self.assertEqual(chs[1]["rx"], "7EC")
+
+    def test_multi_trip_trend_report_and_chart(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            trips_dir = Path(tmp) / "trips"
+            probes_dir = Path(tmp) / "probes"
+            trips_dir.mkdir()
+            probes_dir.mkdir()
+
+            for idx, (volt, ltft, boost_pk) in enumerate([(12.5, -1.2, 0.85), (12.2, -1.5, 0.92), (11.8, -1.8, 0.96)], 1):
+                csv_p = trips_dir / f"trip_2026120{idx}_083000.csv"
+                with csv_p.open("w", newline="", encoding="utf-8") as f:
+                    w = csv.DictWriter(f, fieldnames=["t_sec", "rpm", "boost_bar", "timing_deg", "iat_c", "coolant_c", "oil_c", "throttle_pct", "ltft_b1"])
+                    w.writeheader()
+                    for k in range(15):
+                        w.writerow({
+                            "t_sec": k * 0.5,
+                            "rpm": 1200 + k * 280,
+                            "boost_bar": round(boost_pk * (k / 14.0), 3),
+                            "timing_deg": 8.0 + k * 0.4,
+                            "iat_c": 26.0 + k * 0.6,
+                            "coolant_c": 90.0,
+                            "oil_c": 95.0,
+                            "throttle_pct": 85.0 if k >= 3 else 15.0,
+                            "ltft_b1": ltft,
+                        })
+                (probes_dir / f"probe_2026120{idx}_083000.json").write_text(
+                    json.dumps({"voltage": f"{volt}V", "obd_dtcs": {"confirmed": []}}),
+                    encoding="utf-8",
+                )
+
+            md_zh, data, _ = trend_obd.analyze_trend_dir(trips_dir, probes_dir=probes_dir, lang="zh", plot=False)
+            self.assertEqual(len(data["trips"]), 3)
+            self.assertIn("多趟行车 OBD 长期健康趋势报告", md_zh)
+            self.assertIn("电瓶电压趋势", md_zh)
+
+            md_en, _, _ = trend_obd.analyze_trend_dir(trips_dir, probes_dir=probes_dir, lang="en", plot=False)
+            self.assertIn("Multi-Trip OBD Vehicle Health Trend", md_en)
+
+            if importlib.util.find_spec("matplotlib") is not None:
+                png_out = Path(tmp) / "trend.png"
+                _, _, chart = trend_obd.analyze_trend_dir(trips_dir, probes_dir=probes_dir, lang="zh", plot=True, out_png=png_out)
                 self.assertIsNotNone(chart)
                 self.assertTrue(chart.is_file())
                 self.assertGreater(chart.stat().st_size, 20_000)

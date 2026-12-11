@@ -91,14 +91,25 @@ public final class Uploader {
                 JSONObject o = arr.getJSONObject(i);
                 String id = o.optString("id", "").trim();
                 String did = o.optString("did", "").trim();
+                String tx = o.optString("tx", "7E0").trim();
+                String rx = o.optString("rx", "7E8").trim();
+                int byteOffset = o.optInt("byte_offset", 0);
+                int byteLen = o.optInt("byte_len", 0);
                 if (id.matches("^[0-9A-Za-z_]{1,48}$") && did.matches("^[0-9A-Fa-f]{4}$")) {
-                    list.add(new ObdProtocol.UdsChannel(
-                            id,
-                            did,
-                            o.optDouble("scale", 1.0),
-                            o.optDouble("offset", 0.0),
-                            o.optBoolean("signed", false)
-                    ));
+                    try {
+                        list.add(new ObdProtocol.UdsChannel(
+                                id,
+                                did,
+                                o.optDouble("scale", 1.0),
+                                o.optDouble("offset", 0.0),
+                                o.optBoolean("signed", false),
+                                tx,
+                                rx,
+                                byteOffset,
+                                byteLen
+                        ));
+                    } catch (IllegalArgumentException ignored) {
+                    }
                 }
             }
         } catch (Exception ignored) {
