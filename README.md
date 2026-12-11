@@ -1,0 +1,188 @@
+# OBD BLE Blackbox
+
+**超轻零耗电 Android BLE 行车 OBD 黑匣子 + 零依赖私有云接收与自动体检分析套件**
+
+[English Documentation (README.en.md)](./README.en.md) · [版本更新说明 (RELEASE_NOTES.md)](./RELEASE_NOTES.md) · [MIT License](./LICENSE)
+
+---
+
+> **🛡️ 安全承诺：全程 100% 纯只读查询，绝不写入 ECU**
+>
+> Android 端（`ReadOnlyGuard.java`）与桌面工具（`tools/obd_common.py`）均在底层传输层内建**硬性只读白名单拦截器**：
+> - **仅允许发送**：适配器只读配置（`AT`/`ST`）与只读诊断查询（OBD Mode `01`/`02`/`03`/`06`/`07`/`09`/`0A`、UDS `0x19`/`0x22`/`0x3E` 与默认会话 `10 01`）。
+> - **底层硬拦截**：任何清故障码（`04`/`14`）、编程/扩展会话（`10 02`/`10 03`）、ECU 复位（`11`）、安全解锁（`27`）、写数据/编码（`2E`/`3D`）、IO 与例程控制（`2F`/`31`）、刷写下载（`34`/`35`/`36`/`37`）指令均在发出前直接抛出异常拦截，**物理上不可能改写原车 ECU 数据或触发刷写计数**。
+
+---
+
+## 核心特性
+
+- **真正零耗电守株待兔唤醒**：离车熄火并完成保存/上传后，前台服务与通知**自动彻底退出**（0 常驻进程、0 通知），仅将已绑定适配器的 MAC 卸载给手机蓝牙芯片硬件级 `BluetoothLeScanner + PendingIntent` 过滤器；上车后 **3～5 秒自动唤醒开录**，完全不依赖手机是否连接车机蓝牙。
+- **开箱即用的「纯本地模式」+ 可选「零依赖私有云」**：
+  - 不想搭服务器？默认即开启**纯本地模式**，着车自动录 CSV，主界面点一下「本地行程导出」即可通过系统分享发到电脑/微信/网盘。
+  - 想全自动同步？打开设置里的私有云开关，填入自己的 HTTPS 地址与密钥，即可实现着车录数、熄火自动上传、地库断网 `JobScheduler` 出库补传，以及服务端 `channels.json` 动态下发 UDS `0x22` 扩展通道。
+- **完整兼容国六 B / 欧六现代 ECU 与经典 OBD-II**：
+  - 原生解码 `0x34`（电流型宽域 Lambda）、`0x3C`/`0x78`（排温/三元温度）、`0x62+0x63`（实际扭矩 Nm）、`0x68`（多路进气温）、`0x6D`（多帧高压油轨控制）、`0x70`（目标/实际增压）、`0x77`（中冷后进气温 CACT）、`0x87`（高精度 MAP），并自动跳过 UDS `7F xx 78` Pending 等待帧、绝不截断多帧扩展 PID。
+  - **加速段智能提频（Burst Mode）**：检测到大油门或正增压加速时自动聚焦核心动力通道并暂缓低频与网络 I/O，加速曲线更细腻。
+- **纯原生零依赖、明亮浅色界面、2 秒极速编译**：Android 端无 Gradle、无 AndroidX 臃肿包、无广告；服务端纯 Python 标准库无第三方包；分析工具 `analyze_obd.py` 一键输出中/英体检报告与明亮浅色高对比度多子图曲线。
+
+---
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    OBD["OBD 蓝牙适配器 (BLE / SPP)"] -->|"硬件级 MAC 过滤 3~5秒唤醒"| WAKE["BluetoothLeScanner + PendingIntent"]
+    WAKE -->|"拉起短生命周期前台服务"| SVC["Android 黑匣子服务 (纯只读围栏)"]
+    SVC -->|"离车自动退出归零耗电"| WAKE
+    SVC -->|"纯本地模式: 一键系统分享"| LOCAL["本机 trips/*.csv"]
+    SVC -->|"私有云模式: HTTPS + JobScheduler 断网补传"| SRV["零依赖 Python 接收服务端 (无Token返回404)"]
+    SRV -->|"下发 channels.json 动态 UDS 通道"| SVC
+    LOCAL -->|"一键体检与绘图"| ANA["tools/analyze_obd.py (报告 + 浅色 PNG 曲线)"]
+    SRV -->|"离线批量体检"| ANA
+```
+
+---
+
+## 已知兼容的 OBD 适配器
+
+| 适配器型号 | 通信方式 | BLE UUID 通道 | 推荐度与说明 |
+| :--- | :--- | :--- | :--- |
+| **Vgate vLinker MC+** | BLE + 经典 SPP 双模 | `18F0 / 2AF0 / 2AF1` | **强烈推荐（已实车长测验证）**。低功耗休眠极稳，支持多帧长报文与 STN 指令，免反复拔插不亏电瓶 |
+| **Vgate vLinker FD+ / BM+** | BLE + SPP | `18F0 / 2AF0 / 2AF1` | 推荐，与 MC+ 同系稳定 BLE 透传通道 |
+| **OBDLink CX / MX+** | BLE / SPP | 标准透传 / SPP | 推荐，STN 芯片协议栈完整，自动休眠可靠 |
+| **通用 BLE ELM327 适配器** | BLE | `FFF0 / FFF1 / FFF2` 或 `Nordic UART` | 基本可用（App 已内置三组主流 UUID 与动态探测回退） |
+| 廉价山寨 ELM327 v2.1 塑料壳 | 仅经典蓝牙 / 残缺固件 | — | **不推荐**：常缺少自动休眠（易亏电瓶）且多帧 ISO-TP / 扩展 PID 容易丢帧 |
+
+---
+
+## 大白话快速上手
+
+### 方式一：纯本地模式（最简单，无需服务器，3 分钟用上）
+
+1. **安装并授权**：安装编译好的 APK（或通过 GitHub Actions CI 产物下载），打开后允许「附近蓝牙设备」与「通知」权限。
+2. **绑定你的 OBD 盒子**：将 OBD 盒子插紧在车内方向盘下方的 OBD 接口并通电，点击 App 右上角 **「设置与设备」→「扫描并绑定 BLE OBD 盒子」**，选中你的盒子（如 `vLinker MC-IOS`）后点「保存配置并应用」。
+3. **上车自动录，下车随时导**：以后上车着车 3～5 秒自动开始录数，熄火自动存盘并退出省电。需要分析车况时，点主界面 **「本地行程导出」** 把 CSV 发到电脑，运行：
+
+```bash
+# 零依赖生成中文体检摘要（英文加 --lang en）
+python3 tools/analyze_obd.py trip_20261211_120000.csv
+
+# 可选：加 --plot 生成明亮浅色 4 子图 PNG 曲线（需 pip install matplotlib）
+python3 tools/analyze_obd.py trip_20261211_120000.csv --plot
+```
+
+### 方式二：搭配私有云全自动上传（可选）
+
+1. **部署零依赖接收服务**（Docker Compose 一键起服，或使用 `server/deploy/obd-blackbox.service`）：
+
+```bash
+cd server
+cp .env.example .env
+# 生成 64 位随机鉴权密钥并写入 .env 中的 OBD_AUTH_TOKEN
+python3 -c "import secrets; print(secrets.token_hex(32))"
+docker compose up -d
+```
+
+2. **配置 HTTPS 反代**：参考 `server/deploy/nginx.conf.example`，在 Nginx/Caddy 中将自定义隐藏路径（例如 `https://your-domain.example.com/your-secret-path/`）反代到 `http://127.0.0.1:8791/`。
+   - 安全机制：任何未携带正确 `X-OBD-Token` 的访问或非 GET/POST 探测请求都会收到空白 **HTTP 404**，不暴露服务指纹。
+   - 动态扩展 UDS 通道：首次启动会自动在数据目录（Docker 命名卷 `/data` 或 `OBD_DATA_DIR`）生成 `channels.json`，可参考 `server/channels.example.json` 按车型编辑其中的 `uds_channels` 数组（Android 客户端会同步该数组并自动在 CSV 末尾追加只读列）。
+3. **在 App 中启用云同步**：进入 App **「设置与设备」**，打开「启用私有云自动上传」，填入 HTTPS 服务器地址与 Token，点击「保存并测试服务器连通性」看到 `HTTP 200` 即大功告成。
+
+---
+
+## Android 14 / 15 后台与电池白名单设置（重要）
+
+硬件级 BLE 过滤器由蓝牙芯片执行，几乎不耗电，但部分国产或定制 ROM 默认会在锁屏后拦截后台自启，导致上车无法自动唤醒。建议在首次使用时按以下一步放行（App 首页未放行时也会显示一键跳转提醒）：
+
+- **通用步骤（Pixel / AOSP / 三星 One UI）**：点 App 内「电池白名单」按钮 → 允许不受限制（三星路径：`设置 → 应用程序 → OBD BLE Blackbox → 电池 → 不受限制`，并在`设备维护 → 电池 → 后台使用限制`中确保未被加入深度休眠）。
+- **小米 HyperOS / MIUI**：`应用信息 → 省电策略 → 无限制`，并开启「自启动」。
+- **华为 HarmonyOS / 荣耀 MagicOS**：`应用启动管理 → 关闭自动管理 → 手动开启允许自启动与允许后台活动`。
+- **OPPO ColorOS / vivo OriginOS**：开启「允许后台高耗电 / 允许完全后台行为」与「自启动」。
+
+> 说明：授予电池白名单仅为了允许蓝牙芯片在检测到盒子广播的瞬间拉起服务；离车后服务会自动 `stopSelf()` 完全退出，日常待机不会增加额外耗电。
+
+---
+
+## 桌面端纯只读摸底工具（macOS / Linux / Windows）
+
+电脑直接通过蓝牙抓取发动机 ECU (`7E0`) 与变速箱 TCU (`7E1`) 备件号、软件版本、ODX 字典名、刷写计数、故障码与全量 Mode 01 位图：
+
+```bash
+pip install bleak
+# 仅扫描周围 BLE OBD 适配器
+python3 tools/ble_probe.py --scan-only
+
+# 连接并输出 JSON + Markdown 报告（加 --mask-vin 可自动隐藏车架号后 6 位）
+python3 tools/ble_probe.py --mask-vin
+```
+
+---
+
+## 免 Android Studio / 免 Gradle 极速本地编译（约 2 秒）
+
+只需 JDK 17 与 Android SDK（`platforms;android-34`、`build-tools;34.0.0`）：
+
+```bash
+# 运行纯 Java 协议与只读安全围栏单元测试
+bash scripts/run_java_tests.sh
+
+# 运行 Python 协议、服务端闭环与分析器单元测试
+python3 -m unittest discover -s tests/python -v
+
+# 2 秒编译并自动生成临时 Debug 签名 APK + 验签
+bash scripts/build_apk.sh
+
+# 如需 Release 签名（密钥仅通过环境变量传入，绝不入库）
+KEYSTORE_PATH=/path/to/release.keystore KEYSTORE_PASS=xxx KEY_ALIAS=xxx bash scripts/build_apk.sh
+```
+
+---
+
+## 仓库目录结构
+
+```text
+obd-ble-blackbox/
+├── android/                         # 纯原生轻量 Java Android 黑匣子源码与 Manifest
+│   ├── AndroidManifest.xml
+│   └── src/io/github/a78c7/obdblackbox/
+│       ├── ReadOnlyGuard.java       # 协议级 100% 纯只读白名单硬拦截器
+│       ├── ObdProtocol.java         # 11/29-bit ISO-TP、7F xx 78 跳过、国六B 扩展 PID 与加速提频调度
+│       ├── ConfigValidator.java     # MAC / HTTPS / 防路径穿越纯 Java 校验器
+│       ├── AppConfig.java           # 运行期配置中心（纯本地模式 / 私有云自由切换）
+│       ├── ElmTransport.java        # BLE GATT (18F0/FFF0/NUS) + 经典 SPP 双模传输层
+│       ├── BleWakeManager.java      # 硬件级 BLE PendingIntent 零耗电过滤唤醒与防抖冷却
+│       ├── BleFoundReceiver.java    # 内部非导出 (exported=false) 硬件 BLE 命中回调接收器
+│       ├── BootAndBtReceiver.java   # 开机 / 蓝牙事件 / 已绑定 SPP 兜底唤醒入口
+│       ├── ObdBlackboxService.java  # 事件驱动录数与熄火归零耗电后台服务
+│       ├── Uploader.java            # 私有云 HTTPS 同步与 channels.json 动态拉取
+│       ├── UploadRetryJobService.java # 断网恢复自动补传 JobScheduler
+│       ├── TripExportProvider.java  # 零依赖 CSV/JSON 系统分享 ContentProvider
+│       ├── MainActivity.java        # 明亮浅色实时仪表看板与本地行程导出
+│       └── SettingsActivity.java    # 扫描绑定适配器、云同步与提频策略设置页
+├── server/                          # 零第三方依赖私有云接收端与部署模板
+│   ├── server.py
+│   ├── .env.example
+│   ├── channels.example.json
+│   ├── Dockerfile
+│   ├── docker-compose.yml
+│   └── deploy/
+│       ├── obd-blackbox.service
+│       └── nginx.conf.example
+├── tools/                           # 行程体检分析绘图与桌面 BLE 探测工具
+│   ├── obd_common.py
+│   ├── analyze_obd.py
+│   ├── ble_probe.py
+│   └── requirements.txt
+├── scripts/                         # 免 Gradle 构建、测试与敏感信息正则审计脚本
+│   ├── build_apk.sh
+│   ├── run_java_tests.sh
+│   └── audit_secrets.py
+├── tests/                           # Java + Python 全链路单元测试
+│   ├── java/ObdProtocolTest.java
+│   └── python/test_all.py
+└── .github/workflows/ci.yml         # 自动单测、脱敏审计与 APK 打包 CI
+```
+
+## 开源协议
+
+本项目基于 [MIT License](./LICENSE) 开源。请在安全合法的道路环境下测试与使用，行驶过程中切勿操作手机。

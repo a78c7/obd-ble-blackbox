@@ -1,0 +1,125 @@
+# OBD BLE Blackbox
+
+**Ultra-Light Zero-Standby-Drain Android BLE OBD Blackbox + Zero-Dependency Private Cloud Receiver & Automated Telemetry Health Suite**
+
+[简体中文文档 (README.md)](./README.md) · [Release Notes (RELEASE_NOTES.md)](./RELEASE_NOTES.md) · [MIT License](./LICENSE)
+
+---
+
+> **🛡️ Safety Guarantee: 100% Read-Only Queries — Never Writes to Your ECU**
+>
+> Both the Android app (`ReadOnlyGuard.java`) and the desktop tool (`tools/obd_common.py`) enforce a **hard protocol-level read-only whitelist** right above Bluetooth transport:
+> - **Allowed only**: safe adapter config (`AT`/`ST`) and read-only queries (OBD Mode `01`/`02`/`03`/`06`/`07`/`09`/`0A`, UDS `0x19`/`0x22`/`0x3E`, and default session `10 01`).
+> - **Hard-blocked before transmission**: clearing DTCs (`04`/`14`), programming/extended sessions (`10 02`/`10 03`), ECU resets (`11`), security unlock (`27`), writing data/memory (`2E`/`3D`), I/O or routine control (`2F`/`31`), and flashing transfers (`34`/`35`/`36`/`37`). It is structurally incapable of modifying ECU coding or incrementing flash counters.
+
+---
+
+## Key Highlights
+
+- **True Zero-Drain Hardware Wake**: Once you leave the car and finish saving/syncing, the foreground service and notification **exit completely** (0 lingering processes, 0 notifications). Only your bound adapter's MAC filter stays offloaded to the Bluetooth controller via `BluetoothLeScanner + PendingIntent`, waking automatically within **3–5 seconds** when you enter the car — with zero dependency on car head-unit Bluetooth.
+- **Pure Local Mode Out-of-the-Box + Optional Zero-Dependency Cloud**:
+  - **No server required**: Pure Local Mode works immediately — trips are recorded as standard CSV files and can be exported/shared in one tap from the home screen without storage permissions.
+  - **Optional private cloud**: Toggle Cloud Sync in Settings, enter your own HTTPS endpoint and token, and enjoy automatic post-trip uploads, offline underground-garage recovery via `JobScheduler`, and dynamic UDS `0x22` channel expansion via `channels.json`.
+- **Modern Euro-6 / China-6b Extended PIDs + Classic OBD-II**:
+  - Full ISO-TP single/multi-frame decoding for `0x34` (wideband current Lambda), `0x3C`/`0x78` (catalyst/EGT), `0x62+0x63` (torque Nm), `0x68` (extended IAT), `0x6D` (multi-frame fuel rail pressure control), `0x70` (target + actual boost pressure), `0x77` (charge air cooler temp CACT), and `0x87` (high-res MAP).
+  - Automatically skips UDS NRC `7F xx 78` (Response Pending) frames and never appends frame-truncating suffixes to multi-frame extended PIDs (`>= 0x60`).
+  - **WOT / Positive-Boost Burst Mode**: Automatically prioritizes core power/knock/AFR telemetry and defers slow channels & upload I/O during heavy throttle or positive boost pulls.
+- **Minimal Native Code, Bright Light UI, 2-Second Zero-Gradle Build**: Pure Android SDK Java (no Gradle, no ads, no third-party bloat), pure Python stdlib receiver, bilingual Markdown health reports, and bright high-contrast multi-panel PNG plots.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    OBD["OBD Adapter (BLE / SPP)"] -->|"Hardware MAC Filter Wake (3-5s)"| WAKE["BluetoothLeScanner + PendingIntent"]
+    WAKE -->|"Starts Short-Lived Foreground Service"| SVC["Android Blackbox Service (Read-Only Guard)"]
+    SVC -->|"Exits to 0-Drain Standby After Trip"| WAKE
+    SVC -->|"Pure Local Mode: One-Tap Share"| LOCAL["Local trips/*.csv"]
+    SVC -->|"Cloud Mode: HTTPS + JobScheduler Retry"| SRV["Zero-Dep Python Receiver (404 Without Token)"]
+    SRV -->|"Serves channels.json Dynamic UDS DIDs"| SVC
+    LOCAL -->|"Health Report & Chart"| ANA["tools/analyze_obd.py (Markdown + Light PNG)"]
+    SRV -->|"Batch Analysis"| ANA
+```
+
+---
+
+## Compatible OBD Adapters
+
+| Adapter | Transport | BLE UART UUID | Notes |
+| :--- | :--- | :--- | :--- |
+| **Vgate vLinker MC+** | BLE + Classic SPP | `18F0 / 2AF0 / 2AF1` | **Highly Recommended (field-verified)**. Rock-solid auto-sleep (battery-safe), full ISO-TP multi-frame & STN support |
+| **Vgate vLinker FD+ / BM+** | BLE + SPP | `18F0 / 2AF0 / 2AF1` | Recommended; uses the same `18F0` transparent BLE UART profile |
+| **OBDLink CX / MX+** | BLE / SPP | Transparent BLE / SPP | Recommended; reliable STN chipset and low-power sleep |
+| **Generic BLE ELM327** | BLE | `FFF0 / FFF1 / FFF2` or `Nordic UART` | Supported via built-in UUID table + dynamic characteristic fallback |
+| Ultra-cheap ELM327 v2.1 clones | Classic BT / buggy FW | — | **Not recommended**: often lack proper sleep (battery drain) and drop multi-frame ISO-TP packets |
+
+---
+
+## Quick Start
+
+### Option A: Pure Local Mode (Zero Server Setup)
+
+1. Install the APK and grant Nearby Bluetooth & Notification permissions.
+2. Plug your OBD adapter into the vehicle, turn ignition ON, open **Settings & Device (设置与设备) → Scan & Bind BLE OBD Adapter (扫描并绑定 BLE OBD 盒子)**, pick your adapter, and tap **Save (保存配置并应用)**.
+3. Drive normally — the app wakes, logs CSV automatically, and disconnects cleanly after engine-off so both phone and OBD adapter sleep. Tap **Export Local Trips (本地行程导出)** on the main screen to share any CSV or ECU probe JSON to your laptop, then run:
+
+```bash
+# Zero-dependency English health summary (use --lang zh for Chinese)
+python3 tools/analyze_obd.py trip_20261211_120000.csv --lang en
+
+# Optional bright light-mode 4-panel PNG telemetry plot (requires matplotlib)
+python3 tools/analyze_obd.py trip_20261211_120000.csv --lang en --plot
+```
+
+### Option B: Self-Hosted Private Cloud Sync
+
+1. Start the zero-dependency Python receiver via Docker Compose (or `server/deploy/obd-blackbox.service`):
+
+```bash
+cd server
+cp .env.example .env
+python3 -c "import secrets; print(secrets.token_hex(32))"   # put into OBD_AUTH_TOKEN
+docker compose up -d
+```
+
+2. Place it behind an HTTPS reverse proxy using `server/deploy/nginx.conf.example`. Any request without a valid `X-OBD-Token` (or non-GET/POST probes) silently returns an empty **HTTP 404**. To add custom read-only UDS `0x22` channels, edit `uds_channels` inside `channels.json` in your server data volume (see `server/channels.example.json`).
+3. Enable **Private Cloud Auto-Upload (启用私有云自动上传)** in Android Settings, enter your HTTPS URL & Token, and tap **Test Connection (保存并测试服务器连通性)** until you see `HTTP 200`.
+
+---
+
+## Android 14 / 15 Background & Battery Whitelist
+
+While hardware BLE filtering itself consumes negligible power, aggressive vendor battery managers can block background broadcast wakeups. Exclude the app once (the main dashboard displays a one-tap shortcut until exempted):
+
+- **Pixel / AOSP / Samsung One UI**: Allow Unrestricted battery usage (on Samsung also ensure the app is excluded from *Deep sleeping apps*).
+- **Xiaomi HyperOS / MIUI**: Set Battery Saver to *No restrictions* and enable *Autostart*.
+- **Huawei / Honor / OPPO / vivo**: Enable *Autostart* and *Allow background activity*.
+
+---
+
+## Desktop Read-Only Vehicle Probe (`tools/ble_probe.py`)
+
+Works on macOS, Linux, and Windows via `bleak`:
+
+```bash
+pip install bleak
+python3 tools/ble_probe.py --scan-only
+python3 tools/ble_probe.py --mask-vin
+```
+
+---
+
+## 2-Second Zero-Gradle Build & Tests
+
+Requires JDK 17 and Android SDK (`platforms;android-34`, `build-tools;34.0.0`):
+
+```bash
+bash scripts/run_java_tests.sh
+python3 -m unittest discover -s tests/python -v
+bash scripts/build_apk.sh
+```
+
+## License
+
+Licensed under the [MIT License](./LICENSE). Always test safely and never interact with your phone while driving.

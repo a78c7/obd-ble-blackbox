@@ -1,0 +1,25 @@
+[Unit]
+Description=OBD BLE Blackbox Private Receiver Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=obdbox
+Group=obdbox
+WorkingDirectory=/opt/obd-ble-blackbox/server
+EnvironmentFile=/etc/obd-ble-blackbox/server.env
+ExecStart=/usr/bin/python3 /opt/obd-ble-blackbox/server/server.py
+Restart=always
+RestartSec=3
+
+# 基础进程安全加固与数据目录自动创建
+StateDirectory=obd-blackbox
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/obd-blackbox
+
+[Install]
+WantedBy=multi-user.target

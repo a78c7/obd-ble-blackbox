@@ -1,0 +1,25 @@
+services:
+  obd-blackbox-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: obd-blackbox-server
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      OBD_BIND_HOST: "0.0.0.0"
+      OBD_BIND_PORT: "8791"
+      OBD_DATA_DIR: "/data"
+    ports:
+      # 仅绑定宿主机回环口，由宿主机 Nginx / Caddy 负责 HTTPS 终结与隐藏路径转发
+      - "127.0.0.1:8791:8791"
+    volumes:
+      # 使用 Docker 命名卷自动继承容器内非 root 用户 (uid 10001) 目录权限，避免 Linux 宿主机挂载权限报错
+      - obd_data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  obd_data:

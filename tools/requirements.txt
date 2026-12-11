@@ -1,0 +1,6 @@
+# 可选依赖说明：
+# - server/server.py 与 tools/analyze_obd.py (Markdown 报告) 均为纯 Python 标准库，零依赖即可运行。
+# - 如需使用 tools/analyze_obd.py --plot 输出明亮浅色 PNG 曲线图，请安装 matplotlib：
+matplotlib>=3.8.0
+# - 如需使用 tools/ble_probe.py 进行桌面端蓝牙直连摸底，请安装 bleak：
+bleak>=0.22.0

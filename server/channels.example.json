@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-11",
+  "poll_interval_ms": 200,
+  "upload_interval_sec": 60,
+  "uds_channels": [
+    {
+      "id": "uds_oil_temp_c",
+      "did": "F45C",
+      "scale": 1.0,
+      "offset": -40.0,
+      "signed": false
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+# Signing keys, secrets, and environment files (NEVER commit)
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+.env
+.env.*
+!.env.example
+secrets/
+
+# Build artifacts & compiled APK outputs
+android/build/
+build/
+dist/
+out/
+*.apk
+*.aab
+*.idsig
+*.dex
+*.class
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Personal vehicle logs, reports, probes & runtime data (NEVER commit)
+data/
+server/data/
+trips/
+probes/
+reports/
+logs/
+*.csv
+*.meta.json
+*_report.md
+*_chart.png
+
+# OS & IDE metadata
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
