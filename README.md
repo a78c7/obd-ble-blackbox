@@ -1,8 +1,12 @@
 # OBD BLE Blackbox
 
+[![CI](https://github.com/a78c7/obd-ble-blackbox/actions/workflows/ci.yml/badge.svg)](https://github.com/a78c7/obd-ble-blackbox/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/a78c7/obd-ble-blackbox?label=APK%20Release)](https://github.com/a78c7/obd-ble-blackbox/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0284C7.svg)](./LICENSE)
+
 **超轻零耗电 Android BLE 行车 OBD 黑匣子 + 零依赖私有云接收与自动体检分析套件**
 
-[English Documentation (README.en.md)](./README.en.md) · [版本更新说明 (RELEASE_NOTES.md)](./RELEASE_NOTES.md) · [MIT License](./LICENSE)
+[English Documentation (README.en.md)](./README.en.md) · [下载最新 APK (Releases)](https://github.com/a78c7/obd-ble-blackbox/releases/latest) · [版本更新说明 (RELEASE_NOTES.md)](./RELEASE_NOTES.md) · [MIT License](./LICENSE)
 
 ---
 
@@ -43,6 +47,14 @@ flowchart LR
 
 ---
 
+## 自动体检曲线预览
+
+![OBD 行车体检浅色四子图示例](./docs/sample-telemetry-zh.png)
+
+> *注：上图由合成加速测试数据通过 `python3 tools/analyze_obd.py --plot` 生成，演示转速/增压、点火角（含高负荷退点火自动红线标出）、进气温/排温与空燃比/高压油轨压 4 子图效果，不含任何实车隐私数据。*
+
+---
+
 ## 已知兼容的 OBD 适配器
 
 | 适配器型号 | 通信方式 | BLE UUID 通道 | 推荐度与说明 |
@@ -59,7 +71,7 @@ flowchart LR
 
 ### 方式一：纯本地模式（最简单，无需服务器，3 分钟用上）
 
-1. **安装并授权**：安装编译好的 APK（或通过 GitHub Actions CI 产物下载），打开后允许「附近蓝牙设备」与「通知」权限。
+1. **安装并授权**：前往 [GitHub Releases](https://github.com/a78c7/obd-ble-blackbox/releases/latest) 直接下载已签名 APK 安装（或使用下方命令 2 秒本地自编），打开后允许「附近蓝牙设备」与「通知」权限。
 2. **绑定你的 OBD 盒子**：将 OBD 盒子插紧在车内方向盘下方的 OBD 接口并通电，点击 App 右上角 **「设置与设备」→「扫描并绑定 BLE OBD 盒子」**，选中你的盒子（如 `vLinker MC-IOS`）后点「保存配置并应用」。
 3. **上车自动录，下车随时导**：以后上车着车 3～5 秒自动开始录数，熄火自动存盘并退出省电。需要分析车况时，点主界面 **「本地行程导出」** 把 CSV 发到电脑，运行：
 
@@ -210,6 +222,9 @@ obd-ble-blackbox/
 │   ├── analyze_obd.py
 │   ├── ble_probe.py
 │   └── requirements.txt
+├── docs/                            # 合成数据生成的浅色体检曲线示例图
+│   ├── sample-telemetry-zh.png
+│   └── sample-telemetry-en.png
 ├── scripts/                         # 免 Gradle 构建、测试与敏感信息正则审计脚本
 │   ├── build_apk.sh
 │   ├── run_java_tests.sh

@@ -1,8 +1,12 @@
 # OBD BLE Blackbox
 
+[![CI](https://github.com/a78c7/obd-ble-blackbox/actions/workflows/ci.yml/badge.svg)](https://github.com/a78c7/obd-ble-blackbox/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/a78c7/obd-ble-blackbox?label=APK%20Release)](https://github.com/a78c7/obd-ble-blackbox/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0284C7.svg)](./LICENSE)
+
 **Ultra-Light Zero-Standby-Drain Android BLE OBD Blackbox + Zero-Dependency Private Cloud Receiver & Automated Telemetry Health Suite**
 
-[简体中文文档 (README.md)](./README.md) · [Release Notes (RELEASE_NOTES.md)](./RELEASE_NOTES.md) · [MIT License](./LICENSE)
+[简体中文文档 (README.md)](./README.md) · [Download Latest APK (Releases)](https://github.com/a78c7/obd-ble-blackbox/releases/latest) · [Release Notes (RELEASE_NOTES.md)](./RELEASE_NOTES.md) · [MIT License](./LICENSE)
 
 ---
 
@@ -44,6 +48,14 @@ flowchart LR
 
 ---
 
+## Telemetry Health Chart Preview
+
+![OBD Telemetry Health Chart Preview](./docs/sample-telemetry-en.png)
+
+> *Generated from synthetic test data via `python3 tools/analyze_obd.py --lang en --plot` — illustrating RPM/Boost, Ignition Timing (with automatic timing-drop markers), Post-IC IAT/EGT, and Wideband Lambda/Fuel Rail Pressure.*
+
+---
+
 ## Compatible OBD Adapters
 
 | Adapter | Transport | BLE UART UUID | Notes |
@@ -60,7 +72,7 @@ flowchart LR
 
 ### Option A: Pure Local Mode (Zero Server Setup)
 
-1. Install the APK and grant Nearby Bluetooth & Notification permissions.
+1. Download and install the signed APK from [GitHub Releases](https://github.com/a78c7/obd-ble-blackbox/releases/latest) (or build locally in 2 seconds), then grant Nearby Bluetooth & Notification permissions.
 2. Plug your OBD adapter into the vehicle, turn ignition ON, open **Settings & Device (设置与设备) → Scan & Bind BLE OBD Adapter (扫描并绑定 BLE OBD 盒子)**, pick your adapter, and tap **Save (保存配置并应用)**.
 3. Drive normally — the app wakes, logs CSV automatically, and disconnects cleanly after engine-off so both phone and OBD adapter sleep. Tap **Export Local Trips (本地行程导出)** on the main screen to share any CSV or ECU probe JSON to your laptop, then run:
 
