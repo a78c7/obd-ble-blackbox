@@ -148,11 +148,12 @@ public final class Uploader {
                 if (csv.length() < 60) continue;
                 boolean isActive = csv.getName().equals(activeTripName);
                 File marker = new File(tripsDir, csv.getName() + ".synced");
-                String sig = csv.length() + "_" + csv.lastModified();
+                // 将 active/final 状态纳入签名，确保熄火封存终版必发一次 final 同步（触发服务端终版摘要 Webhook）
+                String sig = csv.length() + "_" + csv.lastModified() + "_" + (isActive ? "active" : "final");
                 boolean alreadySynced = marker.exists() && sig.equals(readSmallFile(marker));
 
                 if (!alreadySynced) {
-                    int rc = uploadCsvFile(ctx, csv);
+                    int rc = uploadCsvFile(ctx, csv, isActive);
                     if (rc == 200) {
                         okCount++;
                         writeSmallFile(marker, sig);
@@ -186,7 +187,7 @@ public final class Uploader {
         for (File csv : files) {
             if (csv.length() < 60) continue;
             File marker = new File(tripsDir, csv.getName() + ".synced");
-            String sig = csv.length() + "_" + csv.lastModified();
+            String sig = csv.length() + "_" + csv.lastModified() + "_final";
             if (!marker.exists() || !sig.equals(readSmallFile(marker))) {
                 return true;
             }
@@ -221,7 +222,7 @@ public final class Uploader {
     }
 
     /** 返回 HTTP 状态码，网络不可达/超时返回 -1。 */
-    private static int uploadCsvFile(Context ctx, File csv) {
+    private static int uploadCsvFile(Context ctx, File csv, boolean isActive) {
         HttpURLConnection conn = null;
         try {
             byte[] data = readFileBytes(csv);
@@ -231,6 +232,7 @@ public final class Uploader {
             conn.setRequestProperty("Content-Type", "text/csv; charset=utf-8");
             conn.setRequestProperty("X-Trip-Id", tripId);
             conn.setRequestProperty("X-Upload-Mode", "replace");
+            conn.setRequestProperty("X-Trip-State", isActive ? "active" : "final");
             conn.setFixedLengthStreamingMode(data.length);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(data);

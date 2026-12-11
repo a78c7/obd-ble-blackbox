@@ -5,6 +5,7 @@ services:
       dockerfile: Dockerfile
     container_name: obd-blackbox-server
     restart: unless-stopped
+    # 通过 .env 注入 OBD_AUTH_TOKEN 以及可选的 OBD_WEBHOOK_URL / OBD_WEBHOOK_SECRET / OBD_WEBHOOK_TIMEOUT
     env_file:
       - .env
     environment:

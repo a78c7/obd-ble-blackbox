@@ -10,12 +10,14 @@ import csv
 import importlib.util
 import json
 import math
+import socket
 import sys
 import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -196,6 +198,193 @@ class TestPrivateServerEndpoints(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(body)["trips_count"], 1)
         self.assertEqual(json.loads(body)["probes_count"], 1)
+
+
+class TestServerWebhookDispatch(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data_dir = Path(self.tmp.name)
+        self.token = "unit-test-webhook-auth-token"
+        self.webhook_secret = "unit-test-webhook-secret"
+        self.received = []
+        self.event_lock = threading.Lock()
+        self.received_event = threading.Event()
+
+        parent = self
+
+        class MockWebhookHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length)
+                with parent.event_lock:
+                    parent.received.append(
+                        {
+                            "secret": self.headers.get("X-OBD-Webhook-Secret", ""),
+                            "payload": json.loads(raw.decode("utf-8")),
+                        }
+                    )
+                    parent.received_event.set()
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"OK")
+
+        self.wh_srv = HTTPServer(("127.0.0.1", 0), MockWebhookHandler)
+        self.wh_port = self.wh_srv.server_address[1]
+        self.wh_thread = threading.Thread(target=self.wh_srv.serve_forever, daemon=True)
+        self.wh_thread.start()
+
+        self.srv = server.create_server(
+            "127.0.0.1",
+            0,
+            self.token,
+            self.data_dir,
+            quiet=True,
+            webhook_url=f"http://127.0.0.1:{self.wh_port}/hook",
+            webhook_secret=self.webhook_secret,
+            webhook_timeout=2.0,
+        )
+        self.port = self.srv.server_address[1]
+        self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.wh_srv.shutdown()
+        self.wh_srv.server_close()
+        self.tmp.cleanup()
+
+    def _post(self, port: int, path: str, headers, data: bytes):
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}{path}", data=data, method="POST", headers=headers
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+
+    def test_trip_and_probe_webhooks_and_empty_noise_filter(self) -> None:
+        auth = {"X-OBD-Token": self.token, "X-Device": "WebhookTestPhone"}
+
+        # 1) 拒绝非 HTTP/HTTPS 协议 URL
+        self.assertEqual(server.normalize_webhook_url("file:///etc/passwd"), "")
+
+        # 2) 空包/仅表头 CSV 与行驶中备份 (X-Trip-State: active) 不应触发 Webhook 刷屏
+        code, _ = self._post(
+            self.port,
+            "/upload",
+            {**auth, "X-Trip-Id": "trip_empty"},
+            b"t_sec,rpm,boost_bar\n",
+        )
+        self.assertEqual(code, 200)
+        self.assertFalse(self.received_event.wait(0.2))
+
+        trip_csv = (
+            "t_sec,rpm,boost_bar,timing_deg,iat_c,coolant_c,oil_c,throttle_pct,ltft_b1\n"
+            "0.0,2200,0.45,10.0,45.0,91.0,98.0,85.0,-2.34\n"
+            "1.0,3600,0.92,12.5,52.0,92.0,101.0,92.0,-2.34\n"
+            "2.0,4800,1.05,8.0,61.5,93.0,104.0,95.0,-2.34\n"
+        ).encode("utf-8")
+        code, _ = self._post(
+            self.port,
+            "/upload",
+            {**auth, "X-Trip-Id": "trip_wh_01", "X-Trip-State": "active"},
+            trip_csv,
+        )
+        self.assertEqual(code, 200)
+        self.assertFalse(self.received_event.wait(0.2))
+
+        # 3) 熄火封存终版 (X-Trip-State: final 或省略) 应异步触发一次 trip_uploaded 摘要与 Secret 头
+        code, _ = self._post(
+            self.port,
+            "/upload",
+            {**auth, "X-Trip-Id": "trip_wh_01", "X-Trip-State": "final"},
+            trip_csv,
+        )
+        self.assertEqual(code, 200)
+        self.assertTrue(self.received_event.wait(3.0))
+
+        with self.event_lock:
+            item = self.received[-1]
+            self.received_event.clear()
+        self.assertEqual(item["secret"], self.webhook_secret)
+        p = item["payload"]
+        self.assertEqual(p["event"], "trip_uploaded")
+        self.assertEqual(p["trip_id"], "trip_wh_01")
+        self.assertEqual(p["device"], "WebhookTestPhone")
+        self.assertEqual(p["rows"], 3)
+        self.assertEqual(p["duration_s"], 2.0)
+        self.assertAlmostEqual(p["peak_boost_bar"], 1.05, places=2)
+        self.assertAlmostEqual(p["max_iat_c"], 61.5, places=1)
+        self.assertAlmostEqual(p["max_coolant_c"], 93.0, places=1)
+        self.assertAlmostEqual(p["max_oil_c"], 104.0, places=1)
+        self.assertAlmostEqual(p["median_ltft_pct"], -2.34, places=2)
+        self.assertEqual(p["ign_drops_count"], 1)
+        self.assertFalse(p["ok"])
+        self.assertGreaterEqual(len(p["alerts"]), 2)
+
+        # 4) 摸底 JSON（低电压 11.5V + OBD P0301 故障码）应异步触发 probe_uploaded
+        probe_obj = {
+            "voltage": "11.5V",
+            "engine_7E0": {"part_no": "04E907309AA", "sw_ver": "0003", "uds_active_dtc_raw": "NO DATA"},
+            "tcu_7E1": {"part_no": "0D9300012A"},
+            "obd_03_raw": "7E8 04 43 01 03 01",
+        }
+        code, _ = self._post(
+            self.port,
+            "/probe",
+            {**auth, "X-Probe-Id": "probe_wh_01"},
+            json.dumps(probe_obj).encode("utf-8"),
+        )
+        self.assertEqual(code, 200)
+        self.assertTrue(self.received_event.wait(3.0))
+
+        with self.event_lock:
+            p2 = self.received[-1]["payload"]
+            sec2 = self.received[-1]["secret"]
+        self.assertEqual(sec2, self.webhook_secret)
+        self.assertEqual(p2["event"], "probe_uploaded")
+        self.assertEqual(p2["probe_id"], "probe_wh_01")
+        self.assertAlmostEqual(p2["voltage_v"], 11.5, places=2)
+        self.assertEqual(p2["dtc_count"], 1)
+        self.assertIn("P0301", p2["dtcs"])
+        self.assertIn("engine_7E0", p2["ecus"])
+        self.assertFalse(p2["ok"])
+        self.assertGreaterEqual(len(p2["alerts"]), 2)
+
+    def test_unreachable_webhook_never_breaks_upload_200(self) -> None:
+        # 找一个确定未监听的本机空闲端口模拟下游 Webhook 离线
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            dead_port = s.getsockname()[1]
+
+        with tempfile.TemporaryDirectory() as tmp2:
+            srv2 = server.create_server(
+                "127.0.0.1",
+                0,
+                self.token,
+                Path(tmp2),
+                quiet=True,
+                webhook_url=f"http://127.0.0.1:{dead_port}/unreachable",
+                webhook_timeout=1.0,
+            )
+            t2 = threading.Thread(target=srv2.serve_forever, daemon=True)
+            t2.start()
+            try:
+                csv_ok = b"t_sec,rpm,boost_bar\n0.0,800,-0.60\n1.0,2500,0.30\n"
+                code, resp = self._post(
+                    srv2.server_address[1],
+                    "/upload",
+                    {"X-OBD-Token": self.token, "X-Trip-Id": "trip_offline_wh"},
+                    csv_ok,
+                )
+                self.assertEqual(code, 200)
+                self.assertTrue(resp["ok"])
+            finally:
+                srv2.shutdown()
+                srv2.server_close()
 
 
 class TestAnalyzerAndLightChart(unittest.TestCase):

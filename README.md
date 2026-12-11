@@ -88,6 +88,43 @@ docker compose up -d
    - 动态扩展 UDS 通道：首次启动会自动在数据目录（Docker 命名卷 `/data` 或 `OBD_DATA_DIR`）生成 `channels.json`，可参考 `server/channels.example.json` 按车型编辑其中的 `uds_channels` 数组（Android 客户端会同步该数组并自动在 CSV 末尾追加只读列）。
 3. **在 App 中启用云同步**：进入 App **「设置与设备」**，打开「启用私有云自动上传」，填入 HTTPS 服务器地址与 Token，点击「保存并测试服务器连通性」看到 `HTTP 200` 即大功告成。
 
+### 可选扩展：通用 Webhook 摘要推送与 Home Assistant 联动
+
+服务端内置**零依赖异步 Webhook 摘要出口**，在 `.env` 中配置以下环境变量即可启用（留空时零行为变化；即使下游离线也绝不阻塞手机端 `/upload` 返回 200）：
+
+```env
+OBD_WEBHOOK_URL=https://ha.example.com/api/webhook/obd-blackbox-summary
+OBD_WEBHOOK_SECRET=your-optional-webhook-secret
+OBD_WEBHOOK_TIMEOUT=5
+```
+
+- **`trip_uploaded` 事件**（行程 CSV 落盘且包含 ≥2 行有效数据时触发）：推送 `trip_id`、`device`、`rows`、`duration_s`、`peak_boost_bar`、`max_iat_c`、`max_coolant_c`、`max_oil_c`、`median_ltft_pct`、`ign_drops_count`、`alerts` 与 `ok`。
+- **`probe_uploaded` 事件**（ECU 摸底 JSON 落盘后触发）：推送 `probe_id`、`device`、`voltage`、`voltage_v`、`dtc_count`、`dtcs`、`ecus`、`alerts` 与 `ok`（低电瓶电压 `< 11.8V` 或存在故障码自动写入 `alerts`）。
+
+通用 **Home Assistant** Webhook 自动化示例（校验 `X-OBD-Webhook-Secret` 并在出现异常时发送手机通知）：
+
+```yaml
+alias: OBD 黑匣子行车体检告警
+trigger:
+  - platform: webhook
+    webhook_id: obd-blackbox-summary
+    allowed_methods:
+      - POST
+    local_only: false
+condition:
+  - condition: template
+    value_template: >
+      {{ trigger.headers.get('X-OBD-Webhook-Secret') == 'your-optional-webhook-secret'
+         and trigger.json.ok == false }}
+action:
+  - service: notify.mobile_app_your_phone
+    data:
+      title: "OBD 车况体检提示 ({{ trigger.json.event }})"
+      message: >
+        设备 {{ trigger.json.device }} 检出异常：{{ trigger.json.alerts | join('；') }}
+mode: queued
+```
+
 ---
 
 ## Android 14 / 15 后台与电池白名单设置（重要）

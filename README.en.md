@@ -86,6 +86,43 @@ docker compose up -d
 2. Place it behind an HTTPS reverse proxy using `server/deploy/nginx.conf.example`. Any request without a valid `X-OBD-Token` (or non-GET/POST probes) silently returns an empty **HTTP 404**. To add custom read-only UDS `0x22` channels, edit `uds_channels` inside `channels.json` in your server data volume (see `server/channels.example.json`).
 3. Enable **Private Cloud Auto-Upload (启用私有云自动上传)** in Android Settings, enter your HTTPS URL & Token, and tap **Test Connection (保存并测试服务器连通性)** until you see `HTTP 200`.
 
+### Optional: Generic Webhook Summary Output (Home Assistant / n8n / Custom Alerts)
+
+The Python receiver includes a **zero-dependency asynchronous Webhook dispatcher**. Set the following optional variables in `server/.env` (leave blank to disable completely; downstream failures never block `/upload` HTTP 200):
+
+```env
+OBD_WEBHOOK_URL=https://ha.example.com/api/webhook/obd-blackbox-summary
+OBD_WEBHOOK_SECRET=your-optional-webhook-secret
+OBD_WEBHOOK_TIMEOUT=5
+```
+
+- **`trip_uploaded`**: fired asynchronously after a substantive trip CSV (≥ 2 telemetry rows) is saved, containing `trip_id`, `device`, `rows`, `duration_s`, `peak_boost_bar`, `max_iat_c`, `max_coolant_c`, `max_oil_c`, `median_ltft_pct`, `ign_drops_count`, `alerts`, and `ok`.
+- **`probe_uploaded`**: fired asynchronously after a read-only probe JSON is saved, containing `probe_id`, `device`, `voltage`, `voltage_v`, `dtc_count`, `dtcs`, `ecus`, `alerts`, and `ok`.
+
+Example **Home Assistant** Webhook automation:
+
+```yaml
+alias: OBD Blackbox Health Alert
+trigger:
+  - platform: webhook
+    webhook_id: obd-blackbox-summary
+    allowed_methods:
+      - POST
+    local_only: false
+condition:
+  - condition: template
+    value_template: >
+      {{ trigger.headers.get('X-OBD-Webhook-Secret') == 'your-optional-webhook-secret'
+         and trigger.json.ok == false }}
+action:
+  - service: notify.mobile_app_your_phone
+    data:
+      title: "OBD Health Alert ({{ trigger.json.event }})"
+      message: >
+        {{ trigger.json.device }} reported: {{ trigger.json.alerts | join('; ') }}
+mode: queued
+```
+
 ---
 
 ## Android 14 / 15 Background & Battery Whitelist
