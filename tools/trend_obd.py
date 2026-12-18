@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from analyze_obd import compute_summary, load_trip_rows
+from obd_common import parse_isotp_payload, parse_obd_dtcs, parse_uds_1902
 
 
 def _parse_voltage(raw: Any) -> Optional[float]:
@@ -32,6 +33,59 @@ def _short_label(name: str) -> str:
         return f"{m.group(2)}-{m.group(3)} {m.group(4)}:{m.group(5)}"
     stem = Path(name).stem
     return stem[-14:] if len(stem) > 14 else stem
+
+
+def _extract_probe_dtcs(obj: Dict[str, Any]) -> List[str]:
+    """同时兼容桌面 ble_probe.py 与 Android 端上传的 probe JSON 故障码提取。"""
+    seen: List[str] = []
+
+    def add(code: str) -> None:
+        if code and code not in seen:
+            seen.append(code)
+
+    if isinstance(obj.get("obd_dtcs"), dict):
+        for group in obj["obd_dtcs"].values():
+            if isinstance(group, list):
+                for c in group:
+                    add(str(c))
+    if isinstance(obj.get("obd_03_raw"), str):
+        for c in parse_obd_dtcs(0x43, parse_isotp_payload(obj["obd_03_raw"])):
+            add(c)
+
+    ecu_sources: Dict[str, Any] = {}
+    if isinstance(obj.get("ecus"), dict):
+        ecu_sources.update(obj["ecus"])
+    for key in ("engine_7E0", "tcu_7E1"):
+        if isinstance(obj.get(key), dict) and key not in ecu_sources:
+            ecu_sources[key] = obj[key]
+
+    for ecu_obj in ecu_sources.values():
+        if not isinstance(ecu_obj, dict):
+            continue
+        if isinstance(ecu_obj.get("uds_dtcs"), list):
+            for d in ecu_obj["uds_dtcs"]:
+                if isinstance(d, dict) and d.get("sae_code"):
+                    add(str(d["sae_code"]))
+        if isinstance(ecu_obj.get("uds_active_dtc_raw"), str):
+            for d in parse_uds_1902(parse_isotp_payload(ecu_obj["uds_active_dtc_raw"])):
+                add(str(d.get("sae_code") or ""))
+    return seen
+
+
+def _apply_sparse_xticks(ax: Any, xs: List[int], labels: List[str], max_ticks: int = 10) -> None:
+    """当行程数量较多时自动抽稀并轻度旋转 X 轴标签，避免数十趟记录挤成黑块。"""
+    if not xs:
+        return
+    if len(xs) <= max_ticks:
+        ax.set_xticks(xs)
+        ax.set_xticklabels(labels, fontsize=9)
+        return
+    step = max(1, (len(xs) + max_ticks - 1) // max_ticks)
+    sel = list(range(0, len(xs), step))
+    if sel[-1] != len(xs) - 1:
+        sel.append(len(xs) - 1)
+    ax.set_xticks([xs[i] for i in sel])
+    ax.set_xticklabels([labels[i] for i in sel], fontsize=8.5, rotation=25, ha="right")
 
 
 def collect_trip_trends(trips_dir: Path, probes_dir: Optional[Path] = None) -> Dict[str, Any]:
@@ -70,15 +124,14 @@ def collect_trip_trends(trips_dir: Path, probes_dir: Optional[Path] = None) -> D
             except Exception:
                 continue
             v = _parse_voltage(obj.get("voltage") or (obj.get("adapter") or {}).get("voltage"))
-            dtc_n = 0
-            if isinstance(obj.get("obd_dtcs"), dict):
-                dtc_n += sum(len(x) for x in obj["obd_dtcs"].values() if isinstance(x, list))
+            dtcs = _extract_probe_dtcs(obj)
             probe_records.append(
                 {
                     "file": jp.name,
                     "label": _short_label(jp.name),
                     "voltage_v": v,
-                    "dtc_count": dtc_n,
+                    "dtc_count": len(dtcs),
+                    "dtcs": dtcs,
                 }
             )
 
@@ -170,6 +223,18 @@ def format_trend_markdown(data: Dict[str, Any], lang: str = "zh") -> str:
             f"- ℹ️ **增压与抗爆汇总**：跨趟峰值相对增压 `{min(boosts):.2f}～{max(boosts):.2f} bar`，累计检出高负荷单步退点火 `{total_drops}` 次。"
         )
 
+    all_probe_dtcs: List[str] = []
+    for p in probes:
+        for c in p.get("dtcs") or []:
+            if c not in all_probe_dtcs:
+                all_probe_dtcs.append(c)
+    if all_probe_dtcs:
+        notes.append(
+            f"- ⚠️ **Recorded DTCs**: Observed `{len(all_probe_dtcs)}` unique code(s) across probes: `{', '.join(all_probe_dtcs[:8])}`."
+            if en else
+            f"- ⚠️ **历史故障码记录**：在摸底快照中累计发现 `{len(all_probe_dtcs)}` 个故障码：`{', '.join(all_probe_dtcs[:8])}`，建议结合实车状态排查。"
+        )
+
     if not notes:
         notes.append("- ℹ️ Not enough multi-trip samples yet." if en else "- ℹ️ 有效多趟样本较少，建议积累多趟行车数据后再看趋势。")
 
@@ -222,8 +287,7 @@ def render_trend_chart(data: Dict[str, Any], out_png: Path, lang: str = "zh") ->
                  label="Battery Voltage (V)" if en else "电瓶电压 (V)")
         ax0.axhline(12.0, color="#DC2626", linestyle=":", alpha=0.7, label="12.0V Warning" if en else "12.0V 警戒线")
         ax0.set_ylabel("Voltage (V)" if en else "电压 (V)", color="#0284C7", fontweight="bold")
-        ax0.set_xticks([x for x, _ in pv])
-        ax0.set_xticklabels([probes[x]["label"] for x, _ in pv], fontsize=9)
+        _apply_sparse_xticks(ax0, [x for x, _ in pv], [probes[x]["label"] for x, _ in pv])
         ax0.legend(loc="upper right", frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0")
     else:
         cool = [(i, t["max_coolant_c"]) for i, t in enumerate(trips) if t["max_coolant_c"] is not None]
@@ -235,8 +299,7 @@ def render_trend_chart(data: Dict[str, Any], out_png: Path, lang: str = "zh") ->
             ax0.plot([x for x, _ in oil], [y for _, y in oil], "s--", color="#EA580C", linewidth=2.0,
                      label="Peak Oil Temp (°C)" if en else "最高机油温 (°C)")
         ax0.set_ylabel("Temp (°C)" if en else "温度 (°C)", color="#0284C7", fontweight="bold")
-        ax0.set_xticks(xs)
-        ax0.set_xticklabels(labels, fontsize=9)
+        _apply_sparse_xticks(ax0, xs, labels)
         if cool or oil:
             ax0.legend(loc="upper left", frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0")
 
@@ -248,8 +311,7 @@ def render_trend_chart(data: Dict[str, Any], out_png: Path, lang: str = "zh") ->
         ax1.plot([x for x, _ in lt], [y for _, y in lt], "o-", color="#0D9488", linewidth=2.2,
                  label="Median LTFT B1 (%)" if en else "长期燃油修正中位数 (%)")
     ax1.set_ylabel("LTFT (%)" if en else "长期油修 (%)", color="#0D9488", fontweight="bold")
-    ax1.set_xticks(xs)
-    ax1.set_xticklabels(labels, fontsize=9)
+    _apply_sparse_xticks(ax1, xs, labels)
     ax1.legend(loc="upper left", frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0")
 
     # 子图 3：峰值增压 (bar) 与高负荷退点火次数（主曲线置顶于柱状图之上，右轴采用整数刻度与顶部留白）
@@ -261,8 +323,7 @@ def render_trend_chart(data: Dict[str, Any], out_png: Path, lang: str = "zh") ->
         ax2.plot([x for x, _ in bst], [y for _, y in bst], "o-", color="#2563EB", linewidth=2.2,
                  label="Peak Rel. Boost (bar)" if en else "峰值相对增压 (bar)")
     ax2.set_ylabel("Boost (bar)" if en else "增压峰值 (bar)", color="#2563EB", fontweight="bold")
-    ax2.set_xticks(xs)
-    ax2.set_xticklabels(labels, fontsize=9)
+    _apply_sparse_xticks(ax2, xs, labels)
     if bst:
         ax2.legend(loc="upper left", frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0")
     ax2_r = ax2.twinx()
@@ -289,8 +350,7 @@ def render_trend_chart(data: Dict[str, Any], out_png: Path, lang: str = "zh") ->
                  label="IAT Rise (°C)" if en else "单趟进气温升 (°C)")
     ax3.set_ylabel("Temp (°C)" if en else "温度 (°C)", color="#DC2626", fontweight="bold")
     ax3.set_xlabel("Trips (Chronological)" if en else "行程时间序列", fontsize=11, fontweight="bold", color="#0F172A")
-    ax3.set_xticks(xs)
-    ax3.set_xticklabels(labels, fontsize=9)
+    _apply_sparse_xticks(ax3, xs, labels)
     if iat_m or iat_r:
         ax3.legend(loc="upper left", frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0")
 

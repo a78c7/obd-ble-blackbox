@@ -18,6 +18,7 @@ import io
 import json
 import math
 import os
+import queue
 import re
 import secrets
 import statistics
@@ -28,36 +29,23 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-SERVER_VERSION = "1.1.0"
+SERVER_VERSION = "1.2.0"
+SAFE_TRIP_FILE_RE = re.compile(r"^[0-9A-Za-z._-]{1,80}\.csv$")
+SAFE_PROBE_FILE_RE = re.compile(r"^[0-9A-Za-z._-]{1,80}\.json$")
+
+
+def _find_viewer_html() -> Optional[Path]:
+    here = Path(__file__).resolve().parent
+    for cand in (here / "viewer.html", here.parent / "viewer" / "index.html"):
+        if cand.is_file():
+            return cand
+    return None
 
 DEFAULT_CHANNELS: Dict[str, Any] = {
     "version": 1,
-    "updated_at": "2026-12-11",
-    "poll_interval_ms": 200,
-    "upload_interval_sec": 60,
-    "channels": [
-        {"id": "rpm", "name": "发动机转速", "cmd": "010C", "unit": "rpm", "type": "std_u16_div4"},
-        {"id": "map_kpa", "name": "进气歧管绝对压力", "cmd": "0187", "unit": "kPa", "type": "ext_map"},
-        {"id": "boost_ctrl", "name": "涡轮增压目标/实际压力", "cmd": "0170", "unit": "kPa", "type": "ext_boost"},
-        {"id": "baro_kpa", "name": "大气压力", "cmd": "0133", "unit": "kPa", "type": "std_u8"},
-        {"id": "timing_deg", "name": "点火提前角", "cmd": "010E", "unit": "deg", "type": "std_timing"},
-        {"id": "iat_c", "name": "进气/中冷后温度", "cmd": "0177", "unit": "C", "type": "ext_temp"},
-        {"id": "coolant_c", "name": "冷却液温度", "cmd": "0105", "unit": "C", "type": "std_temp"},
-        {"id": "oil_c", "name": "机油温度", "cmd": "015C", "unit": "C", "type": "std_temp"},
-        {"id": "egt_c", "name": "三元/排气温度", "cmd": "013C", "unit": "C", "type": "std_cat_temp"},
-        {"id": "throttle_pct", "name": "节气门开度", "cmd": "0111", "unit": "%", "type": "std_pct"},
-        {"id": "pedal_pct", "name": "油门踏板", "cmd": "0149", "unit": "%", "type": "std_pct"},
-        {"id": "load_pct", "name": "计算负荷", "cmd": "0104", "unit": "%", "type": "std_pct"},
-        {"id": "speed_kmh", "name": "车速", "cmd": "010D", "unit": "km/h", "type": "std_u8"},
-        {"id": "lambda1", "name": "宽域空燃比 Lambda", "cmd": "0134", "unit": "lambda", "type": "std_lambda"},
-        {"id": "rail_kpa", "name": "高压油轨压力", "cmd": "016D", "unit": "kPa", "type": "ext_rail"},
-        {"id": "tq_pct", "name": "实际扭矩百分比", "cmd": "0162", "unit": "%", "type": "std_torque_pct"},
-        {"id": "tq_ref", "name": "参考峰值扭矩", "cmd": "0163", "unit": "Nm", "type": "std_u16"},
-        {"id": "stft_b1", "name": "短期燃油修正 B1", "cmd": "0106", "unit": "%", "type": "std_ft"},
-        {"id": "ltft_b1", "name": "长期燃油修正 B1", "cmd": "0107", "unit": "%", "type": "std_ft"},
-    ],
-    # Android 客户端当前读取 uds_channels 动态追加 UDS 0x22 只读列：
-    # 示例: {"id": "uds_oil_temp_c", "did": "F45C", "scale": 1.0, "offset": -40.0, "signed": false}
+    "updated_at": "2026-12-17",
+    "_note": "Android 客户端读取下方 uds_channels 数组动态追加只读 UDS 0x22 列（标准 OBD Mode 01 通道由车端位图自动协商）。",
+    # 示例: {"id": "uds_oil_temp_c", "did": "F45C", "tx": "7E0", "rx": "7E8", "byte_offset": 0, "byte_len": 1, "scale": 1.0, "offset": -40.0, "signed": false}
     "uds_channels": [],
 }
 
@@ -231,7 +219,7 @@ def _extract_raw_obd03_dtcs(raw: str) -> List[str]:
         hx = re.sub(r"[^0-9A-Fa-f]", "", ln).upper()
         if len(hx) < 7:
             continue
-        body_hex = hx[3:] if len(hx) % 2 == 1 else (hx[8:] if hx.startswith("18") and len(hx) >= 10 else "")
+        body_hex = hx[3:] if len(hx) % 2 == 1 else (hx[8:] if len(hx) >= 10 and hx[0] in ("0", "1") else "")
         if not body_hex or len(body_hex) % 2 != 0:
             continue
         b = bytes.fromhex(body_hex)
@@ -256,9 +244,12 @@ def _extract_raw_uds1902_dtcs(raw: str) -> List[str]:
     total_len: Optional[int] = None
     for ln in re.split(r"[\r\n]+", raw):
         hx = re.sub(r"[^0-9A-Fa-f]", "", ln).upper()
-        if len(hx) < 7 or len(hx) % 2 == 0:
+        if len(hx) < 7:
             continue
-        b = bytes.fromhex(hx[3:])
+        body_hex = hx[3:] if len(hx) % 2 == 1 else (hx[8:] if len(hx) >= 10 and hx[0] in ("0", "1") else "")
+        if not body_hex or len(body_hex) % 2 != 0:
+            continue
+        b = bytes.fromhex(body_hex)
         if not b:
             continue
         pci = (b[0] >> 4) & 0x0F
@@ -384,6 +375,7 @@ class ServerConfig:
         webhook_url: str = "",
         webhook_secret: str = "",
         webhook_timeout: float = 5.0,
+        enable_ui: bool = True,
     ):
         self.token = token
         self.data_dir = data_dir
@@ -394,7 +386,24 @@ class ServerConfig:
         self.webhook_url = normalize_webhook_url(webhook_url)
         self.webhook_secret = (webhook_secret or "").strip()
         self.webhook_timeout = max(0.5, float(webhook_timeout))
+        self.enable_ui = bool(enable_ui)
+        self.viewer_html_path = _find_viewer_html()
         self.write_lock = threading.Lock()
+        self._wh_lock = threading.Lock()
+        self._wh_queue: "queue.Queue[Tuple[Any, bool]]" = queue.Queue(maxsize=256)
+        self._wh_worker_started = False
+
+    def ensure_webhook_worker(self) -> None:
+        with self._wh_lock:
+            if self._wh_worker_started:
+                return
+            self._wh_worker_started = True
+            threading.Thread(
+                target=_webhook_queue_loop,
+                args=(self,),
+                name="ObdWebhookWorker",
+                daemon=True,
+            ).start()
 
     def ensure_dirs(self) -> None:
         self.trips_dir.mkdir(parents=True, exist_ok=True)
@@ -406,21 +415,15 @@ class ServerConfig:
             )
 
 
-def dispatch_webhook_async(
-    cfg: ServerConfig,
-    payload_or_fn: Any,
-    quiet: bool = False,
-) -> None:
-    """在守护线程中异步生成摘要并 POST 至下游 Webhook，绝不阻塞主请求，异常静默隔离。"""
-    if not cfg.webhook_url or payload_or_fn is None:
-        return
-
-    def _worker() -> None:
+def _webhook_queue_loop(cfg: ServerConfig) -> None:
+    """单工作线程顺序消费有界 Webhook 队列，避免批量补传时瞬间并发线程打爆下游。"""
+    while True:
+        payload_or_fn, quiet = cfg._wh_queue.get()
         payload: Optional[Dict[str, Any]] = None
         try:
             payload = payload_or_fn() if callable(payload_or_fn) else payload_or_fn
             if not payload:
-                return
+                continue
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             headers = {
                 "Content-Type": "application/json; charset=utf-8",
@@ -436,8 +439,25 @@ def dispatch_webhook_async(
                 ev = payload.get("event") if isinstance(payload, dict) else "unknown"
                 ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 print(f"[{ts}] [webhook] delivery failed ({ev}): {exc}", flush=True)
+        finally:
+            cfg._wh_queue.task_done()
 
-    threading.Thread(target=_worker, name="ObdWebhookDispatch", daemon=True).start()
+
+def dispatch_webhook_async(
+    cfg: ServerConfig,
+    payload_or_fn: Any,
+    quiet: bool = False,
+) -> None:
+    """投递至有界后台队列异步生成摘要并 POST 至下游 Webhook，绝不阻塞主请求，队列满时丢弃保护内存。"""
+    if not cfg.webhook_url or payload_or_fn is None:
+        return
+    cfg.ensure_webhook_worker()
+    try:
+        cfg._wh_queue.put_nowait((payload_or_fn, quiet))
+    except queue.Full:
+        if not quiet:
+            ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            print(f"[{ts}] [webhook] queue full, dropping oldest/new event", flush=True)
 
 
 class OBDThreadingServer(ThreadingHTTPServer):
@@ -452,6 +472,11 @@ class OBDThreadingServer(ThreadingHTTPServer):
 class OBDHandler(BaseHTTPRequestHandler):
     server_version = "nginx"
     sys_version = ""
+    timeout = 30
+
+    def send_error(self, code: int, message: Optional[str] = None, explain: Optional[str] = None) -> None:
+        """统一覆写默认 HTML 错误页，确保 TRACE/PROPFIND/畸形方法同样返回空体 404，零服务指纹暴露。"""
+        self._reject_404()
 
     @property
     def cfg(self) -> ServerConfig:
@@ -470,13 +495,18 @@ class OBDHandler(BaseHTTPRequestHandler):
         supplied = self.headers.get("X-OBD-Token", "")
         return secrets.compare_digest(supplied, token)
 
-    def _send_json(self, code: int, obj: Dict[str, Any]) -> None:
-        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    def _send_bytes(self, code: int, body: bytes, content_type: str) -> None:
         self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", content_type)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_json(self, code: int, obj: Dict[str, Any]) -> None:
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self._send_bytes(code, body, "application/json; charset=utf-8")
 
     def _reject_404(self) -> None:
         self.send_response(404)
@@ -500,11 +530,20 @@ class OBDHandler(BaseHTTPRequestHandler):
         self._reject_404()
 
     def do_GET(self) -> None:
+        path = self.path.split("?", 1)[0].rstrip("/") or "/"
+
+        # 静态登录壳页 /ui 不含任何车辆数据，实际所有 /api/ui/* 数据接口均严格要求 X-OBD-Token
+        if path == "/ui":
+            if self.cfg.enable_ui and self.cfg.viewer_html_path and self.cfg.viewer_html_path.is_file():
+                self._send_bytes(200, self.cfg.viewer_html_path.read_bytes(), "text/html; charset=utf-8")
+                return
+            self._reject_404()
+            return
+
         if not self._authorized():
             self._reject_404()
             return
 
-        path = self.path.split("?", 1)[0].rstrip("/") or "/"
         if path in ("/", "/health"):
             trips = sorted(p.name for p in self.cfg.trips_dir.glob("*.csv"))
             probes = sorted(p.name for p in self.cfg.probes_dir.glob("*.json"))
@@ -527,6 +566,36 @@ class OBDHandler(BaseHTTPRequestHandler):
             except Exception:
                 cfg_data = DEFAULT_CHANNELS
             self._send_json(200, cfg_data)
+            return
+
+        if path == "/api/ui/files":
+            trips = sorted((p.name for p in self.cfg.trips_dir.glob("*.csv")), reverse=True)[:200]
+            probes = sorted((p.name for p in self.cfg.probes_dir.glob("*.json")), reverse=True)[:200]
+            self._send_json(200, {"ok": True, "trips": trips, "probes": probes})
+            return
+
+        if path.startswith("/api/ui/trip/"):
+            fname = urllib.parse.unquote(path[len("/api/ui/trip/"):])
+            if not SAFE_TRIP_FILE_RE.fullmatch(fname) or ".." in fname:
+                self._reject_404()
+                return
+            target = (self.cfg.trips_dir / fname).resolve()
+            if target.parent != self.cfg.trips_dir.resolve() or not target.is_file():
+                self._reject_404()
+                return
+            self._send_bytes(200, target.read_bytes(), "text/csv; charset=utf-8")
+            return
+
+        if path.startswith("/api/ui/probe/"):
+            fname = urllib.parse.unquote(path[len("/api/ui/probe/"):])
+            if not SAFE_PROBE_FILE_RE.fullmatch(fname) or ".." in fname:
+                self._reject_404()
+                return
+            target = (self.cfg.probes_dir / fname).resolve()
+            if target.parent != self.cfg.probes_dir.resolve() or not target.is_file():
+                self._reject_404()
+                return
+            self._send_bytes(200, target.read_bytes(), "application/json; charset=utf-8")
             return
 
         self._reject_404()
@@ -622,6 +691,7 @@ def create_server(
     webhook_url: str = "",
     webhook_secret: str = "",
     webhook_timeout: float = 5.0,
+    enable_ui: bool = True,
 ) -> OBDThreadingServer:
     if not token:
         raise ValueError("OBD_AUTH_TOKEN is required and must not be empty")
@@ -632,6 +702,7 @@ def create_server(
         webhook_url=webhook_url,
         webhook_secret=webhook_secret,
         webhook_timeout=webhook_timeout,
+        enable_ui=enable_ui,
     )
     cfg.ensure_dirs()
     return OBDThreadingServer((host, port), cfg, quiet=quiet)
@@ -645,6 +716,7 @@ def main(argv: Optional[list] = None) -> None:
     parser.add_argument("--max-body-mb", type=int, default=int(os.environ.get("OBD_MAX_BODY_MB") or "10"))
     parser.add_argument("--webhook-url", default=os.environ.get("OBD_WEBHOOK_URL") or "")
     parser.add_argument("--webhook-timeout", type=float, default=float(os.environ.get("OBD_WEBHOOK_TIMEOUT") or "5"))
+    parser.add_argument("--disable-ui", action="store_true", default=(os.environ.get("OBD_ENABLE_UI", "1").strip() in ("0", "false", "False")))
     args = parser.parse_args(argv)
 
     token = os.environ.get("OBD_AUTH_TOKEN", "").strip()
@@ -661,6 +733,7 @@ def main(argv: Optional[list] = None) -> None:
         webhook_url=args.webhook_url,
         webhook_secret=webhook_secret,
         webhook_timeout=args.webhook_timeout,
+        enable_ui=not args.disable_ui,
     )
     wh_note = "enabled" if srv.obd_config.webhook_url else "disabled"
     print(

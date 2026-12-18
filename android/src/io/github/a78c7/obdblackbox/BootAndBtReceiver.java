@@ -84,7 +84,9 @@ public class BootAndBtReceiver extends BroadcastReceiver {
                 ctx.startService(svc);
             }
             return true;
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            ObdBlackboxService.LIVE.addLog("后台唤醒受限(" + e.getClass().getSimpleName()
+                    + "): 请检查系统电池白名单与后台自启动设置");
             return false;
         }
     }

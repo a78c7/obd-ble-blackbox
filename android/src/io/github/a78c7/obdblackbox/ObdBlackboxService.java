@@ -84,9 +84,14 @@ public class ObdBlackboxService extends Service {
 
     public static final LiveState LIVE = new LiveState();
     private static volatile boolean sRunning = false;
+    private static volatile String sActiveTripFileName = "";
 
     public static boolean isActiveSession() {
         return sRunning;
+    }
+
+    public static String getActiveTripFileName() {
+        return sActiveTripFileName;
     }
 
     private volatile boolean running = false;
@@ -102,7 +107,9 @@ public class ObdBlackboxService extends Service {
         if (!tripsDir.exists()) tripsDir.mkdirs();
         if (!probesDir.exists()) probesDir.mkdirs();
         LIVE.uploadedTrips = Uploader.getUploadedCount(this);
-        LIVE.syncStatus = AppConfig.isCloudReady(this) ? "私有云模式（待测试）" : "纯本地模式（支持一键导出 CSV）";
+        LIVE.syncStatus = AppConfig.isCloudReady(this)
+                ? getString(R.string.sync_cloud_pending)
+                : getString(R.string.sync_local_ready);
         createNotifChannel();
     }
 
@@ -113,13 +120,14 @@ public class ObdBlackboxService extends Service {
         if (ACTION_STOP.equals(action)) {
             running = false;
             sRunning = false;
+            sActiveTripFileName = "";
             BleWakeManager.disarmHardwareWatch(this);
             LIVE.hwArmed = false;
             LIVE.connected = false;
             LIVE.recording = false;
             LIVE.burstActive = false;
-            LIVE.statusText = "已手动停止并关闭硬件监听";
-            LIVE.addLog("已手动停止服务");
+            LIVE.statusText = getString(R.string.status_stopped);
+            LIVE.addLog(getString(R.string.status_stopped));
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return START_NOT_STICKY;
@@ -135,13 +143,13 @@ public class ObdBlackboxService extends Service {
         }
 
         if (!BleWakeManager.hasBluetoothPermissions(this)) {
-            LIVE.statusText = "缺少蓝牙权限，请在 App 中授权后再连接";
-            LIVE.addLog("未授予蓝牙权限，跳过前台服务启动");
+            LIVE.statusText = getString(R.string.status_need_bt_perm);
+            LIVE.addLog(getString(R.string.status_need_bt_perm));
             stopSelf();
             return START_NOT_STICKY;
         }
 
-        if (!startAsForegroundSafe("OBD 黑匣子正在初始化...")) {
+        if (!startAsForegroundSafe(getString(R.string.notif_init))) {
             LIVE.addLog("系统限制前台服务启动，保留硬件过滤待机");
             stopSelf();
             return START_NOT_STICKY;
@@ -165,6 +173,7 @@ public class ObdBlackboxService extends Service {
     public void onDestroy() {
         running = false;
         sRunning = false;
+        sActiveTripFileName = "";
         if (workerThread != null) workerThread.interrupt();
         super.onDestroy();
     }
@@ -172,6 +181,7 @@ public class ObdBlackboxService extends Service {
     private void refreshStandbyStateOnly(String reason, boolean setCooldown) {
         running = false;
         sRunning = false;
+        sActiveTripFileName = "";
         LIVE.connected = false;
         LIVE.recording = false;
         LIVE.burstActive = false;
@@ -186,20 +196,20 @@ public class ObdBlackboxService extends Service {
         UploadRetryJobService.scheduleIfPending(this);
 
         if (!hasAdapter) {
-            LIVE.statusText = "尚未绑定适配器：请点击右上角「设置与设备」扫描绑定";
+            LIVE.statusText = getString(R.string.status_unbound);
         } else if (!BleWakeManager.hasBluetoothPermissions(this)) {
-            LIVE.statusText = "等待蓝牙权限授权（授权后自动启用硬件监听）";
+            LIVE.statusText = getString(R.string.status_need_bt_perm);
         } else if (!AppConfig.isAutoWakeEnabled(this)) {
-            LIVE.statusText = "待机中（已关闭自动唤醒，可手动点「立即连车」）";
+            LIVE.statusText = getString(R.string.status_standby_manual);
         } else if (armed) {
             String tag = AppConfig.getAdapterName(this);
             String mac = AppConfig.getAdapterMac(this);
-            LIVE.statusText = "零耗电待机中（硬件监听 " + (tag.isEmpty() ? mac : tag) + "）";
+            LIVE.statusText = getString(R.string.status_standby_armed_fmt, tag.isEmpty() ? mac : tag);
         } else {
-            LIVE.statusText = "待机中（请确认手机蓝牙已开启）";
+            LIVE.statusText = getString(R.string.status_standby_bt_off);
         }
 
-        LIVE.addLog(reason + (armed ? " | 硬件过滤已就位" : ""));
+        LIVE.addLog(reason + (armed ? " | HW Watch Armed" : ""));
     }
 
     private void enterZeroPowerStandby(String reason, boolean setCooldown) {
@@ -210,8 +220,8 @@ public class ObdBlackboxService extends Service {
 
     private void createNotifChannel() {
         NotificationChannel ch = new NotificationChannel(
-                CH_ID, "OBD BLE 黑匣子", NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("仅在驾驶录数或同步期间显示，下车自动退出归零耗电");
+                CH_ID, getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW);
+        ch.setDescription(getString(R.string.notif_channel_desc));
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) nm.createNotificationChannel(ch);
     }
@@ -241,7 +251,7 @@ public class ObdBlackboxService extends Service {
         PendingIntent pi = PendingIntent.getActivity(
                 this, 0, launch, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = new Notification.Builder(this, CH_ID);
-        return b.setContentTitle("OBD BLE 黑匣子")
+        return b.setContentTitle(getString(R.string.app_name))
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
                 .setContentIntent(pi)
@@ -314,11 +324,13 @@ public class ObdBlackboxService extends Service {
 
         if (AppConfig.isCloudReady(this)) {
             String initHealth = Uploader.checkHealth(this);
-            LIVE.syncStatus = initHealth.startsWith("HTTP 200") ? "私有云已连通" : "离线缓存中（待网络恢复）";
+            LIVE.syncStatus = initHealth.startsWith("HTTP 200")
+                    ? getString(R.string.sync_cloud_ok)
+                    : getString(R.string.sync_cloud_offline);
             int initUp = Uploader.uploadPendingTrips(this, tripsDir, "");
             if (initUp > 0) LIVE.uploadedTrips = Uploader.getUploadedCount(this);
         } else {
-            LIVE.syncStatus = "纯本地模式（行程保存于本机，可一键导出）";
+            LIVE.syncStatus = getString(R.string.sync_local_ready);
         }
 
         try {
@@ -433,9 +445,9 @@ public class ObdBlackboxService extends Service {
 
     private void runConnectedSession(ElmTransport elm) throws Exception {
         LIVE.connected = true;
-        LIVE.statusText = "已连接 " + elm.label() + "，初始化只读总线...";
-        LIVE.addLog("已连上 " + elm.label());
-        updateNotification("已连上 " + elm.label());
+        LIVE.statusText = getString(R.string.notif_connected_fmt, elm.label());
+        LIVE.addLog(getString(R.string.notif_connected_fmt, elm.label()));
+        updateNotification(getString(R.string.notif_connected_fmt, elm.label()));
 
         String atz = elm.send("ATZ", 2500);
         Thread.sleep(250);
@@ -451,6 +463,7 @@ public class ObdBlackboxService extends Service {
         File currentCsv = null;
         BufferedWriter writer = null;
         long tripStartMs = 0;
+        long lastRowMs = 0;
         long lastUploadMs = 0;
         long zeroRpmSinceMs = 0;
         long idleWithoutStartSinceMs = System.currentTimeMillis();
@@ -556,18 +569,29 @@ public class ObdBlackboxService extends Service {
                 snap.putAll(slowCache);
 
                 Map<String, Double> udsSnap = new HashMap<>();
-                if (!udsChannels.isEmpty() && !inBurst && bus.is11BitDirect) {
-                    String curTx = "7E0";
-                    String curRx = "7E8";
+                if (!udsChannels.isEmpty() && !inBurst && bus.discovered) {
+                    String defaultTx = bus.is11BitDirect ? "7E0" : "";
+                    String defaultRx = bus.is11BitDirect ? "7E8" : "";
+                    String curTx = defaultTx;
+                    String curRx = defaultRx;
+                    boolean touchedHdr = false;
                     for (ObdProtocol.UdsChannel ch : udsChannels) {
+                        // 仅在位宽匹配的总线上轮询对应帧头（11-bit=3 hex, 29-bit=8 hex）
+                        boolean chIs11 = (ch.txHeader.length() == 3 && ch.rxHeader.length() == 3);
+                        boolean chIs29 = (ch.txHeader.length() == 8 && ch.rxHeader.length() == 8);
+                        if (bus.is11BitDirect ? !chIs11 : !chIs29) {
+                            continue;
+                        }
                         try {
                             if (!curTx.equals(ch.txHeader)) {
                                 elm.send("ATSH " + ch.txHeader, 500);
                                 curTx = ch.txHeader;
+                                touchedHdr = true;
                             }
                             if (!curRx.equals(ch.rxHeader)) {
                                 elm.send("ATCRA " + ch.rxHeader, 500);
                                 curRx = ch.rxHeader;
+                                touchedHdr = true;
                             }
                             String raw = elm.send("22" + ch.did, 550);
                             Double v = ObdProtocol.decodeUdsDid(ch, ObdProtocol.parseIsoTp(raw, curRx));
@@ -576,11 +600,19 @@ public class ObdBlackboxService extends Service {
                             // 单条动态 UDS 通道异常绝不影响主录数循环
                         }
                     }
-                    if (!"7E0".equals(curTx)) {
-                        try { elm.send("ATSH 7E0", 500); } catch (Exception ignored) {}
-                    }
-                    if (!"7E8".equals(curRx)) {
-                        try { elm.send("ATCRA 7E8", 500); } catch (Exception ignored) {}
+                    if (touchedHdr) {
+                        if (bus.is11BitDirect) {
+                            if (!"7E0".equals(curTx)) {
+                                try { elm.send("ATSH 7E0", 500); } catch (Exception ignored) {}
+                            }
+                            if (!"7E8".equals(curRx)) {
+                                try { elm.send("ATCRA 7E8", 500); } catch (Exception ignored) {}
+                            }
+                        } else {
+                            // 29-bit 车型恢复功能寻址广播帧头与默认接收过滤
+                            try { elm.send("ATSH 18DB33F1", 500); } catch (Exception ignored) {}
+                            try { elm.send("ATCRA", 500); } catch (Exception ignored) {}
+                        }
                     }
                 }
 
@@ -627,6 +659,7 @@ public class ObdBlackboxService extends Service {
                     if (writer == null) {
                         String tripId = "trip_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
                         currentCsv = new File(tripsDir, tripId + ".csv");
+                        sActiveTripFileName = currentCsv.getName();
                         writer = new BufferedWriter(new OutputStreamWriter(
                                 new FileOutputStream(currentCsv, false), StandardCharsets.UTF_8));
                         StringBuilder hdr = new StringBuilder(
@@ -637,6 +670,7 @@ public class ObdBlackboxService extends Service {
                         writer.write(hdr.toString());
                         writer.newLine();
                         tripStartMs = now;
+                        lastRowMs = now;
                         lastUploadMs = now;
                         tripMaxRpm = 0.0;
                         tripMaxBoost = -9.9;
@@ -644,9 +678,9 @@ public class ObdBlackboxService extends Service {
                         tripMaxIat = -99.0;
                         LIVE.currentRows = 0;
                         LIVE.recording = true;
-                        LIVE.statusText = "正在自动录数: " + tripId;
-                        LIVE.addLog("检测到着车，开始新行程 " + tripId);
-                        updateNotification("正在录数 | RPM " + LIVE.rpm + " | 增压 " + LIVE.boost + " bar");
+                        LIVE.statusText = "REC: " + tripId;
+                        LIVE.addLog("Engine ON -> " + tripId);
+                        updateNotification(getString(R.string.notif_recording_fmt, "", 0, LIVE.rpm, LIVE.boost));
                     }
 
                     double tSec = (now - tripStartMs) / 1000.0;
@@ -678,6 +712,7 @@ public class ObdBlackboxService extends Service {
                     }
                     writer.write(line.toString());
                     writer.newLine();
+                    lastRowMs = now;
                     LIVE.currentRows++;
                     if (rpm != null && rpm > tripMaxRpm) tripMaxRpm = rpm;
                     if (boostBar != null && boostBar > tripMaxBoost) tripMaxBoost = boostBar;
@@ -687,9 +722,9 @@ public class ObdBlackboxService extends Service {
 
                     if (LIVE.currentRows % 10 == 0) {
                         writer.flush();
-                        String modeTag = inBurst ? "[提频]" : "";
-                        updateNotification("录数中" + modeTag + "(" + LIVE.currentRows + "行) | "
-                                + LIVE.rpm + "rpm | " + LIVE.boost + "bar");
+                        String modeTag = inBurst ? getString(R.string.badge_burst) : "";
+                        updateNotification(getString(R.string.notif_recording_fmt,
+                                modeTag, LIVE.currentRows, LIVE.rpm, LIVE.boost));
                     }
 
                     long intervalMs = (LIVE.currentRows <= 20) ? 20000 : 60000;
@@ -706,6 +741,7 @@ public class ObdBlackboxService extends Service {
                             writer.flush();
                             writer.close();
                             writer = null;
+                            sActiveTripFileName = "";
                             LIVE.recording = false;
                             LIVE.burstActive = false;
                             LIVE.addLog("车辆熄火满 15 秒，封存行程 " + currentCsv.getName() + " 并释放蓝牙省电");
@@ -725,8 +761,10 @@ public class ObdBlackboxService extends Service {
                 cycle++;
             }
         } finally {
+            sActiveTripFileName = "";
             if (tripStartMs > 0 && LIVE.currentRows >= 2) {
-                long durSec = Math.max(1L, (System.currentTimeMillis() - tripStartMs) / 1000L);
+                long endMs = (lastRowMs >= tripStartMs) ? lastRowMs : System.currentTimeMillis();
+                long durSec = Math.max(1L, (endMs - tripStartMs) / 1000L);
                 String summary = formatTripSummary(durSec, LIVE.currentRows, tripMaxRpm, tripMaxBoost, tripMaxCoolant, tripMaxIat, volt);
                 AppConfig.saveLastTripSummary(this, summary);
             }

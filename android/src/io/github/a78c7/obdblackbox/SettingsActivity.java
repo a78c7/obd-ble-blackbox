@@ -108,7 +108,7 @@ public class SettingsActivity extends Activity {
             AppConfig.clearBoundAdapter(this);
             BleWakeManager.disarmHardwareWatch(this);
             refreshBoundLabel();
-            Toast.makeText(this, "已清除适配器绑定", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.toast_unbound), Toast.LENGTH_SHORT).show();
         });
         scanRow.addView(btnClear, new LinearLayout.LayoutParams(dp(76), dp(44)));
 
@@ -161,10 +161,10 @@ public class SettingsActivity extends Activity {
         Button btnPing = makeButton(getString(R.string.btn_save_ping), "#0D9488");
         btnPing.setOnClickListener(v -> {
             if (!saveFieldsOnly()) return;
-            tvHealthResult.setText("正在请求 /health ...");
+            tvHealthResult.setText(getString(R.string.ping_loading));
             new Thread(() -> {
                 String res = Uploader.checkHealth(this);
-                runOnUiThread(() -> tvHealthResult.setText("测试结果：" + res));
+                runOnUiThread(() -> tvHealthResult.setText(getString(R.string.ping_result_fmt, res)));
             }).start();
         });
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
@@ -220,10 +220,10 @@ public class SettingsActivity extends Activity {
             ObdBlackboxService.LIVE.hwArmed = armed;
             if (!ObdBlackboxService.isActiveSession()) {
                 ObdBlackboxService.LIVE.statusText = armed
-                        ? "零耗电待机中（硬件监听 " + AppConfig.getAdapterMac(this) + "）"
-                        : "配置已保存";
+                        ? getString(R.string.status_standby_armed_fmt, AppConfig.getAdapterMac(this))
+                        : getString(R.string.status_saved);
             }
-            Toast.makeText(this, "配置已保存", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.toast_saved), Toast.LENGTH_SHORT).show();
             finish();
         });
         LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(
@@ -262,11 +262,11 @@ public class SettingsActivity extends Activity {
         String token = etToken.getText().toString().trim();
         if (cloud) {
             if (!ConfigValidator.isValidHttpsUrl(rawUrl)) {
-                Toast.makeText(this, "请输入合法的 https:// 服务器地址", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, getString(R.string.toast_invalid_https), Toast.LENGTH_LONG).show();
                 return false;
             }
             if (token.isEmpty()) {
-                Toast.makeText(this, "启用私有云模式时鉴权 Token 不能为空", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, getString(R.string.toast_empty_token), Toast.LENGTH_LONG).show();
                 return false;
             }
         }
@@ -283,26 +283,26 @@ public class SettingsActivity extends Activity {
         String mac = AppConfig.getAdapterMac(this);
         String name = AppConfig.getAdapterName(this);
         if (mac.isEmpty()) {
-            tvBoundInfo.setText("当前状态：未绑定适配器（请通电插好 OBD 盒子后点击下方扫描）");
+            tvBoundInfo.setText(getString(R.string.bound_none));
         } else {
-            tvBoundInfo.setText("当前已绑定：" + (name.isEmpty() ? "(未命名)" : name) + "\nMAC 地址：" + mac);
+            tvBoundInfo.setText(getString(R.string.bound_info_fmt, name.isEmpty() ? "(Unnamed)" : name, mac));
         }
     }
 
     private void startAdapterScan() {
         if (!BleWakeManager.hasBluetoothPermissions(this)) {
-            Toast.makeText(this, "缺少蓝牙扫描/连接权限，请返回主页面授予蓝牙权限后再扫描", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, getString(R.string.toast_need_bt_scan), Toast.LENGTH_LONG).show();
             return;
         }
         BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
         BluetoothAdapter adapter = bm != null ? bm.getAdapter() : null;
         if (adapter == null || !adapter.isEnabled()) {
-            Toast.makeText(this, "请先打开手机蓝牙", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.toast_enable_bt), Toast.LENGTH_SHORT).show();
             return;
         }
         AlertDialog progress = new AlertDialog.Builder(this)
-                .setTitle("正在扫描附近的 BLE / SPP 适配器...")
-                .setMessage("请确认 OBD 盒子已插紧并亮灯，约需 4 秒。")
+                .setTitle(getString(R.string.dlg_scan_title))
+                .setMessage(getString(R.string.dlg_scan_msg))
                 .setCancelable(false)
                 .show();
 
@@ -316,23 +316,23 @@ public class SettingsActivity extends Activity {
                 }
                 if (found.isEmpty()) {
                     new AlertDialog.Builder(this)
-                            .setTitle("未扫描到附近蓝牙设备")
-                            .setMessage("请确认 OBD 盒子已通电且已授予蓝牙权限，或选择手动输入适配器 MAC 地址。")
-                            .setPositiveButton("手动输入 MAC", (d, w) -> showManualMacDialog())
-                            .setNegativeButton("关闭", null)
+                            .setTitle(getString(R.string.dlg_scan_empty_title))
+                            .setMessage(getString(R.string.dlg_scan_empty_msg))
+                            .setPositiveButton(getString(R.string.dlg_manual_mac), (d, w) -> showManualMacDialog())
+                            .setNegativeButton(getString(R.string.dlg_close), null)
                             .show();
                     return;
                 }
                 String[] labels = new String[found.size()];
                 for (int i = 0; i < found.size(); i++) {
                     ElmTransport.ScannedDevice d = found.get(i);
-                    String tag = d.likelyObd ? "[推荐 OBD] " : "";
-                    String sppBadge = d.bondedSpp ? " [已配对 SPP]" : "";
+                    String tag = d.likelyObd ? "[OBD] " : "";
+                    String sppBadge = d.bondedSpp ? " [SPP]" : "";
                     labels[i] = String.format(Locale.US, "%s%s%s\n%s  |  RSSI %d dBm",
                             tag, d.name, sppBadge, d.mac, d.rssi);
                 }
                 new AlertDialog.Builder(this)
-                        .setTitle("选择要绑定的 OBD 适配器")
+                        .setTitle(getString(R.string.dlg_scan_pick_title))
                         .setItems(labels, (dlg, which) -> {
                             ElmTransport.ScannedDevice chosen = found.get(which);
                             AppConfig.saveBoundAdapter(this, chosen.mac, chosen.name, chosen.serviceUuid);
@@ -347,10 +347,10 @@ public class SettingsActivity extends Activity {
                             refreshBoundLabel();
                             BleWakeManager.clearWakeCooldown(this);
                             BleWakeManager.armHardwareWatch(this);
-                            Toast.makeText(this, "已绑定: " + chosen.name, Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, getString(R.string.toast_bound_fmt, chosen.name), Toast.LENGTH_SHORT).show();
                         })
-                        .setNeutralButton("手动输入 MAC", (d, w) -> showManualMacDialog())
-                        .setNegativeButton("取消", null)
+                        .setNeutralButton(getString(R.string.dlg_manual_mac), (d, w) -> showManualMacDialog())
+                        .setNegativeButton(getString(R.string.dlg_cancel), null)
                         .show();
             });
         }, "BleScanThread").start();
@@ -362,20 +362,20 @@ public class SettingsActivity extends Activity {
         input.setSingleLine(true);
         input.setText(AppConfig.getAdapterMac(this));
         new AlertDialog.Builder(this)
-                .setTitle("手动输入适配器 MAC 地址")
+                .setTitle(getString(R.string.dlg_manual_mac_title))
                 .setView(input)
-                .setPositiveButton("绑定", (d, w) -> {
+                .setPositiveButton(getString(R.string.dlg_bind), (d, w) -> {
                     String norm = ConfigValidator.normalizeMac(input.getText().toString());
                     if (norm.isEmpty()) {
-                        Toast.makeText(this, "MAC 格式无效，示例: AA:BB:CC:DD:EE:FF", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, getString(R.string.toast_invalid_mac), Toast.LENGTH_LONG).show();
                         return;
                     }
                     AppConfig.saveBoundAdapter(this, norm, "OBD Adapter", "");
                     refreshBoundLabel();
                     BleWakeManager.armHardwareWatch(this);
-                    Toast.makeText(this, "已手动绑定: " + norm, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getString(R.string.toast_manual_bound_fmt, norm), Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(getString(R.string.dlg_cancel), null)
                 .show();
     }
 

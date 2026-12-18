@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     private TextView tvLastTrip;
     private TextView tvRpm, tvBoost, tvTiming, tvIat, tvCoolant, tvLambda;
     private TextView tvLogs;
+    private Button btnWake;
     private Button btnTestCloud;
     private Button btnBatteryHint;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -55,8 +56,18 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             ObdBlackboxService.LiveState st = ObdBlackboxService.LIVE;
-            String burstBadge = st.burstActive ? " [加速提频]" : "";
-            tvStatus.setText(st.statusText + (st.recording ? (" (" + st.currentRows + "行" + burstBadge + ")") : ""));
+            String burstBadge = st.burstActive ? getString(R.string.badge_burst) : "";
+            String suffix = st.recording ? getString(R.string.rows_unit_fmt, st.currentRows, burstBadge) : "";
+            tvStatus.setText(st.statusText + suffix);
+
+            boolean active = ObdBlackboxService.isActiveSession();
+            if (active) {
+                btnWake.setText(getString(R.string.btn_stop_now));
+                btnWake.setBackground(roundBox("#DC2626", "#DC2626", 10));
+            } else {
+                btnWake.setText(getString(R.string.btn_connect_now));
+                btnWake.setBackground(roundBox("#0D9488", "#0D9488", 10));
+            }
 
             boolean cloudReady = AppConfig.isCloudReady(MainActivity.this);
             int localTrips = countLocalFiles("trips", ".csv");
@@ -100,13 +111,26 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         buildUi();
         requestMissingPermissions();
+        refreshStandbyOnLaunch();
+    }
+
+    /** 打开主界面时仅刷新硬件守株待兔状态，不在家强行发起 22 秒空连蓝牙；需要手动连车点击「立即连车」。 */
+    private void refreshStandbyOnLaunch() {
+        if (ObdBlackboxService.isActiveSession()) return;
         if (!AppConfig.hasBoundAdapter(this)) {
-            ObdBlackboxService.LIVE.statusText = "请先在「设置与设备」中扫描绑定 BLE OBD 适配器";
-        } else if (BleWakeManager.hasBluetoothPermissions(this)) {
-            BleWakeManager.clearWakeCooldown(this);
-            startBlackboxService(ObdBlackboxService.ACTION_START);
+            ObdBlackboxService.LIVE.statusText = getString(R.string.status_unbound);
+        } else if (!BleWakeManager.hasBluetoothPermissions(this)) {
+            ObdBlackboxService.LIVE.statusText = getString(R.string.status_need_bt_perm);
+        } else if (!AppConfig.isAutoWakeEnabled(this)) {
+            ObdBlackboxService.LIVE.statusText = getString(R.string.status_standby_manual);
         } else {
-            ObdBlackboxService.LIVE.statusText = "请先授予「附近蓝牙设备」权限以启用自动连车";
+            boolean armed = BleWakeManager.armHardwareWatch(this);
+            ObdBlackboxService.LIVE.hwArmed = armed;
+            String tag = AppConfig.getAdapterName(this);
+            String mac = AppConfig.getAdapterMac(this);
+            ObdBlackboxService.LIVE.statusText = armed
+                    ? getString(R.string.status_standby_armed_fmt, tag.isEmpty() ? mac : tag)
+                    : getString(R.string.status_standby_bt_off);
         }
     }
 
@@ -114,10 +138,7 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_PERMISSIONS && BleWakeManager.hasBluetoothPermissions(this)) {
-            if (AppConfig.hasBoundAdapter(this)) {
-                BleWakeManager.clearWakeCooldown(this);
-                startBlackboxService(ObdBlackboxService.ACTION_START);
-            }
+            refreshStandbyOnLaunch();
         }
     }
 
@@ -232,15 +253,21 @@ public class MainActivity extends Activity {
         btnRow.setPadding(0, dp(12), 0, dp(8));
         root.addView(btnRow);
 
-        Button btnWake = makeButton(getString(R.string.btn_connect_now), "#0D9488");
+        btnWake = makeButton(getString(R.string.btn_connect_now), "#0D9488");
         btnWake.setOnClickListener(v -> {
+            if (ObdBlackboxService.isActiveSession()) {
+                Intent stop = new Intent(this, ObdBlackboxService.class);
+                stop.setAction(ObdBlackboxService.ACTION_STOP);
+                startService(stop);
+                return;
+            }
             if (!AppConfig.hasBoundAdapter(this)) {
-                Toast.makeText(this, "请先在「设置与设备」扫描绑定适配器", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.toast_bind_first), Toast.LENGTH_SHORT).show();
                 startActivity(new Intent(this, SettingsActivity.class));
                 return;
             }
             if (!BleWakeManager.hasBluetoothPermissions(this)) {
-                Toast.makeText(this, "请先允许蓝牙权限", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.toast_grant_bt_first), Toast.LENGTH_SHORT).show();
                 requestMissingPermissions();
                 return;
             }
@@ -260,9 +287,16 @@ public class MainActivity extends Activity {
         btnTestCloud.setOnClickListener(v -> runCloudCheckInline());
         LinearLayout.LayoutParams lpCloud = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
-        lpCloud.bottomMargin = dp(10);
+        lpCloud.bottomMargin = dp(8);
         btnTestCloud.setVisibility(View.GONE);
         root.addView(btnTestCloud, lpCloud);
+
+        Button btnDash = makeButton(getString(R.string.btn_open_dashboard), "#0369A1");
+        btnDash.setOnClickListener(v -> startActivity(new Intent(this, DashboardActivity.class)));
+        LinearLayout.LayoutParams lpDash = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
+        lpDash.bottomMargin = dp(10);
+        root.addView(btnDash, lpDash);
 
         TextView logHeader = new TextView(this);
         logHeader.setText(getString(R.string.log_header));
@@ -286,16 +320,18 @@ public class MainActivity extends Activity {
 
     /** 在后台线程直接执行云端连通测试与历史补传，不启动 connectedDevice 前台服务，杜绝无蓝牙权限闪退。 */
     private void runCloudCheckInline() {
-        ObdBlackboxService.LIVE.addLog("正在检测私有云连通性...");
+        ObdBlackboxService.LIVE.addLog(getString(R.string.ping_loading));
         new Thread(() -> {
             String res = Uploader.checkHealth(this);
-            ObdBlackboxService.LIVE.syncStatus = res.startsWith("HTTP 200") ? "私有云已连通" : res;
-            ObdBlackboxService.LIVE.addLog("云端检测: " + res);
+            ObdBlackboxService.LIVE.syncStatus = res.startsWith("HTTP 200")
+                    ? getString(R.string.sync_cloud_ok)
+                    : res;
+            ObdBlackboxService.LIVE.addLog(getString(R.string.ping_result_fmt, res));
             File tripsDir = new File(getFilesDir(), "trips");
-            int up = Uploader.uploadPendingTrips(this, tripsDir, "");
+            int up = Uploader.uploadPendingTrips(this, tripsDir, ObdBlackboxService.getActiveTripFileName());
             if (up > 0) {
                 ObdBlackboxService.LIVE.uploadedTrips = Uploader.getUploadedCount(this);
-                ObdBlackboxService.LIVE.addLog("补传历史行程成功: " + up + " 趟");
+                ObdBlackboxService.LIVE.addLog("Synced pending trips: " + up);
             }
         }, "InlineCloudCheck").start();
     }
@@ -324,7 +360,7 @@ public class MainActivity extends Activity {
         }
 
         if (all.isEmpty()) {
-            Toast.makeText(this, "暂无本地行程 CSV 或摸底报告，着车录数后将自动保存于此", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.toast_no_local_files), Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -333,17 +369,17 @@ public class MainActivity extends Activity {
             File f = all.get(i);
             double kb = f.length() / 1024.0;
             if (isProbe.get(i)) {
-                items[i] = String.format(Locale.US, "[ECU 摸底] %s  (%.1f KB)", f.getName(), kb);
+                items[i] = getString(R.string.export_item_probe_fmt, f.getName(), kb);
             } else {
                 boolean synced = new File(tripsDir, f.getName() + ".synced").exists();
-                items[i] = String.format(Locale.US, "[行程 CSV] %s  (%.1f KB%s)",
-                        f.getName(), kb, synced ? " · 已上传" : "");
+                items[i] = getString(R.string.export_item_trip_fmt,
+                        f.getName(), kb, synced ? getString(R.string.export_synced_tag) : "");
             }
         }
         new AlertDialog.Builder(this)
-                .setTitle("本地文件导出（点击分享）")
+                .setTitle(getString(R.string.dlg_export_title))
                 .setItems(items, (dialog, which) -> shareExportFile(all.get(which), isProbe.get(which)))
-                .setNegativeButton("关闭", null)
+                .setNegativeButton(getString(R.string.dlg_close), null)
                 .show();
     }
 
@@ -360,11 +396,11 @@ public class MainActivity extends Activity {
             // 附加 ClipData 与 Chooser 权限标志，确保 Android 10-15 第三方接收应用稳定获得读权限
             share.setClipData(ClipData.newRawUri(file.getName(), uri));
             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            Intent chooser = Intent.createChooser(share, "分享或导出 " + file.getName());
+            Intent chooser = Intent.createChooser(share, getString(R.string.share_chooser_fmt, file.getName()));
             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(chooser);
         } catch (Exception e) {
-            Toast.makeText(this, "导出失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, getString(R.string.toast_export_failed_fmt, e.getMessage()), Toast.LENGTH_LONG).show();
         }
     }
 

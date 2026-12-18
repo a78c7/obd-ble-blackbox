@@ -1,5 +1,39 @@
 # 版本更新说明 (Release Notes)
 
+## v1.2.0（2026-12-18）— 离线双语行车档案看板、实用体检建议与全链路稳态加固
+
+### 车主速览
+
+- **零配置交互式「行车档案看板」，一份页面通吃三端（100% 本地隐私、零第三方依赖）**：
+  - **手机 App 内置直看**：首页新增 **「离线行车档案看板」** 入口，下车后直接点开即可离线浏览全部本机行程曲线、核心体征绿带标尺与多趟趋势，不开局域网端口、退出即销毁、日常保持零耗电（整包 APK 仅约 **104 KB**）。
+  - **电脑浏览器大屏直看**：仓库新增单文件 [`viewer/index.html`](./viewer/index.html)，通过微信/隔空把 CSV 传到电脑后直接拖进网页即可 100% 本机解析，绝不上传任何服务器（自带合成示例行程按钮，打开即预览）。
+  - **私有云同步复用**：`server/server.py` 自动在 `/ui` 挂载同一套页面，所有数据接口 `/api/ui/*` 依然严格要求 `X-OBD-Token`（未鉴权静默返回 `HTTP 404`）。
+- **新增「实用建议 & 通用养车倒计时」**：
+  - 自动把常见异常（爆震退点火 / 退火、12V 电瓶低电压、LTFT 油修偏离、水温/机油温/进气温过高、GPF 碳载偏高、真实打滑/ESP 介入与活跃 DTC）翻译成 **「简短专业术语 + 大白话原因和建议」**，全绿项自动隐藏不打扰。
+  - 新增通用本地养车倒计时（机油机滤、火花塞、刹车油、空气/空调滤芯、轮胎、变速箱/差速器油），数据全存用户本机浏览器 `localStorage`，零预置个人数据，支持一键点「刚换过」重算。
+- **物理修正四轮打滑判定**：剔除低速大角度转弯时的正常阿克曼左右轮速差，仅报真实单轮空转、轴间打滑或 ESP 减扭介入。
+- **App 唤醒与传输全链路稳态加固**：
+  - 修复 BLE 传输超时/缓冲竞态与主线程卡顿风险，支持多段只读采样与更稳健的后台重连/离线队列补传；
+  - 强化服务端 Webhook 有界队列与生僻 HTTP 方法（`TRACE`/`PROPFIND` 等）静默 404 防护。
+
+<details>
+<summary>底层技术细节（v1.2.0 点击展开）</summary>
+
+- **零依赖单文件离线看板 (`viewer/index.html`)**：
+  - 纯原生 HTML/CSS/Canvas/SVG（中英双语自适应），无任何外部 CDN 或第三方库；内置 CSV/JSON 解析器、阿克曼转向几何补偿打滑检测（`|(FL-FR)-(RL-RR)|` + 超额前后轴差）、多缸/高负荷退点火识别、`0-100`/`60-120`/`100-160` 线性插值加速计时、高清 HiDPI 交互折线与十字游标 HUD。
+- **Android 原生客户端 (`v1.2.0`, `versionCode=3`)**：
+  - 新增 `DashboardActivity.java`（加固 `WebView`：`setAllowFileAccess(false)` / `setAllowContentAccess(false)`、屏蔽外链跳转、仅通过严格文件名白名单只读 `@JavascriptInterface` 读取本应用 `trips/*.csv` 与 `probes/*.json`）；`scripts/build_apk.sh` 构建期自动将 `viewer/index.html` 打包为 `assets/viewer.html`（零仓内重复文件）。
+  - 加固 `ElmTransport.java`、`ObdBlackboxService.java`、`ObdProtocol.java`、`Uploader.java`、`BootAndBtReceiver.java`、`MainActivity.java` 与 `SettingsActivity.java` 的连接稳定性、采样调度、字符串本地化与只读防护。
+- **零依赖私有云服务端 (`server/server.py` `v1.2.0`)**：
+  - 新增 `GET /ui`（可通过 `OBD_ENABLE_UI=0` 或 `--disable-ui` 关闭）及严格鉴权只读接口 `GET /api/ui/files`、`GET /api/ui/trip/<name>`、`GET /api/ui/probe/<name>`（严格正则文件名校验 + 目录边界校验防路径穿越）。
+  - 升级 `server/Dockerfile` 与 `server/docker-compose.yml`（构建期同步打包 `viewer/index.html`）；Webhook 改用有界单工作线程队列防并发峰值。
+- **测试与安全审计**：
+  - 全部 121 项 Java 协议与只读安全断言、11 组 Python 全链路单测（含 `/ui` 与 `/api/ui/*` 404/200/路径穿越防护）及 `scripts/audit_secrets.py` 全仓+历史 0 命中敏感审计全部通过。
+
+</details>
+
+---
+
 ## v1.1.0（2026-12-11）— 高频批查、多趟趋势与全球双语升级
 
 ### 车主速览

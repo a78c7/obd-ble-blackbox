@@ -148,7 +148,8 @@ def parse_can_frames(raw_text: str) -> Dict[str, bytes]:
         if len(hex_only) % 2 == 1:
             can_id = hex_only[:3]
             body_hex = hex_only[3:]
-        elif len(hex_only) >= 10 and hex_only.startswith("18"):
+        elif len(hex_only) >= 10 and hex_only[0] in ("0", "1"):
+            # 合法 29-bit CAN ID 范围 0x00000000..0x1FFFFFFF，首十六进制位必为 0 或 1
             can_id = hex_only[:8]
             body_hex = hex_only[8:]
         else:
@@ -173,7 +174,8 @@ def parse_can_frames(raw_text: str) -> Dict[str, bytes]:
             for cf in filtered[1:]:
                 if cf and ((cf[0] & 0xF0) >> 4) == 0x2:
                     buf.extend(cf[1:])
-            results[can_id] = bytes(buf[:total_len]) if total_len <= len(buf) else bytes(buf)
+            if total_len > 0 and len(buf) >= total_len:
+                results[can_id] = bytes(buf[:total_len])
         elif pci_type == 0x0 and 1 <= first[0] <= 7 and len(first) >= 1 + first[0]:
             sf_len = first[0] & 0x0F
             results[can_id] = first[1 : 1 + sf_len]

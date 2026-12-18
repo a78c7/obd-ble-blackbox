@@ -40,7 +40,8 @@ public class UploadRetryJobService extends JobService {
                 return;
             }
             File tripsDir = new File(getFilesDir(), "trips");
-            int up = Uploader.uploadPendingTrips(this, tripsDir, "");
+            String activeTrip = ObdBlackboxService.getActiveTripFileName();
+            int up = Uploader.uploadPendingTrips(this, tripsDir, activeTrip);
             if (up > 0) {
                 ObdBlackboxService.LIVE.uploadedTrips = Uploader.getUploadedCount(this);
                 ObdBlackboxService.LIVE.addLog("网络恢复自动补传 " + up + " 趟行程");

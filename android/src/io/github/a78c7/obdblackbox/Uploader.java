@@ -232,11 +232,12 @@ public final class Uploader {
         }
     }
 
-    /** 返回 HTTP 状态码，网络不可达/超时返回 -1。 */
+    /** 流式上传行程 CSV（恒定 8 KB 内存占用，避免长途大文件 OOM）；网络不可达/超时返回 -1。 */
     private static int uploadCsvFile(Context ctx, File csv, boolean isActive) {
         HttpURLConnection conn = null;
         try {
-            byte[] data = readFileBytes(csv);
+            long snapLen = csv.length();
+            if (snapLen <= 0) return -1;
             String tripId = csv.getName().replace(".csv", "");
             conn = openConn(ctx, "/upload", "POST");
             conn.setDoOutput(true);
@@ -244,9 +245,21 @@ public final class Uploader {
             conn.setRequestProperty("X-Trip-Id", tripId);
             conn.setRequestProperty("X-Upload-Mode", "replace");
             conn.setRequestProperty("X-Trip-State", isActive ? "active" : "final");
-            conn.setFixedLengthStreamingMode(data.length);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(data);
+            conn.setFixedLengthStreamingMode(snapLen);
+            try (FileInputStream fis = new FileInputStream(csv);
+                 OutputStream os = conn.getOutputStream()) {
+                byte[] buf = new byte[8192];
+                long remaining = snapLen;
+                while (remaining > 0) {
+                    int toRead = (int) Math.min(buf.length, remaining);
+                    int n = fis.read(buf, 0, toRead);
+                    if (n < 0) {
+                        throw new java.io.EOFException("CSV truncated during upload");
+                    }
+                    os.write(buf, 0, n);
+                    remaining -= n;
+                }
+                os.flush();
             }
             return conn.getResponseCode();
         } catch (Exception e) {

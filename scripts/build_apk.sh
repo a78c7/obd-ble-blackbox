@@ -92,20 +92,27 @@ fi
 OUT_APK="${1:-${BUILD_DIR}/obd-ble-blackbox-$([ "${IS_RELEASE}" -eq 1 ] && echo release || echo debug).apk}"
 mkdir -p "$(dirname "${OUT_APK}")"
 
-rm -rf "${BUILD_DIR}/gen" "${BUILD_DIR}/classes" "${BUILD_DIR}/dex" \
+rm -rf "${BUILD_DIR}/gen" "${BUILD_DIR}/classes" "${BUILD_DIR}/dex" "${BUILD_DIR}/assets" \
        "${BUILD_DIR}/unsigned.apk" "${BUILD_DIR}/aligned.apk"
 mkdir -p "${BUILD_DIR}/gen" "${BUILD_DIR}/classes" "${BUILD_DIR}/dex"
 
-echo "[1/5] aapt2 编译多语言资源并打包 AndroidManifest..."
+echo "[1/5] aapt2 编译多语言资源、内置离线看板与 AndroidManifest..."
 RES_ARG=()
 if [ -d "${APP_DIR}/res" ]; then
   "${BT_DIR}/aapt2" compile --dir "${APP_DIR}/res" -o "${BUILD_DIR}/res.zip"
   RES_ARG=("${BUILD_DIR}/res.zip")
 fi
+ASSET_ARG=()
+if [ -f "${ROOT}/viewer/index.html" ]; then
+  mkdir -p "${BUILD_DIR}/assets"
+  cp "${ROOT}/viewer/index.html" "${BUILD_DIR}/assets/viewer.html"
+  ASSET_ARG=(-A "${BUILD_DIR}/assets")
+fi
 "${BT_DIR}/aapt2" link \
   -I "${ANDROID_JAR}" \
   --manifest "${APP_DIR}/AndroidManifest.xml" \
   --java "${BUILD_DIR}/gen" \
+  "${ASSET_ARG[@]}" \
   -o "${BUILD_DIR}/unsigned.apk" \
   "${RES_ARG[@]}"
 

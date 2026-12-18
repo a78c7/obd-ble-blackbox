@@ -275,11 +275,15 @@ public final class ObdProtocol {
 
             String hdr;
             String bodyHex;
-            // 判断 11-bit (3 hex chars, 剩下偶数位) 还是 29-bit (8 hex chars, 剩下偶数位)
+            // 判断 11-bit (3 hex chars + 偶数位字节) 还是 29-bit (合法 29-bit CAN ID <= 0x1FFFFFFF，首字符为 0/1)
+            char firstChar = hex.charAt(0);
             if ((hex.length() & 1) == 1 && hex.length() >= 5) {
                 hdr = hex.substring(0, 3);
                 bodyHex = hex.substring(3);
-            } else if ((hex.length() & 1) == 0 && hex.length() >= 10 && hex.substring(0, 2).equals("18")) {
+            } else if ((hex.length() & 1) == 0 && hex.length() >= 10
+                    && (firstChar == '0' || firstChar == '1'
+                    || (expectedHeader != null && expectedHeader.length() == 8
+                        && hex.substring(0, 8).equalsIgnoreCase(expectedHeader)))) {
                 hdr = hex.substring(0, 8);
                 bodyHex = hex.substring(8);
             } else {
@@ -346,9 +350,12 @@ public final class ObdProtocol {
         }
 
         if (startedMulti) {
-            int finalLen = (totalLen >= 0 && totalLen < out.size()) ? totalLen : out.size();
-            int[] res = new int[finalLen];
-            for (int i = 0; i < finalLen; i++) res[i] = out.get(i);
+            // 严格校验多帧完整性：若丢失续帧导致实际字节数不足 totalLen，直接丢弃防误解码
+            if (totalLen <= 0 || out.size() < totalLen) {
+                return new int[0];
+            }
+            int[] res = new int[totalLen];
+            for (int i = 0; i < totalLen; i++) res[i] = out.get(i);
             return res;
         }
 

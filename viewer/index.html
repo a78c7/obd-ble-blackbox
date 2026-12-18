@@ -1,0 +1,1520 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f7fb">
+<title>OBD Blackbox · 行车档案</title>
+<style>
+:root{
+  --bg:#f4f7fb;--card:#fff;--line:#e2e8f0;--line-soft:#eef2f6;
+  --ink:#0f172a;--sub:#334155;--muted:#64748b;--brand:#0284c7;--brand-soft:#e0f2fe;
+  --ok-bg:#ecfdf5;--ok-bd:#a7f3d0;--ok-fg:#065f46;
+  --warn-bg:#fffbeb;--warn-bd:#fde68a;--warn-fg:#92400e;
+  --alert-bg:#fef2f2;--alert-bd:#fecaca;--alert-fg:#991b1b;
+  --info-bg:#eff6ff;--info-bd:#bfdbfe;--info-fg:#1d4ed8;
+  --radius:16px;--shadow:0 2px 10px rgba(15,23,42,.04);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+.wrap{max-width:1080px;margin:0 auto;padding:0 14px}
+.topbar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topbar-inner{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 0;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;color:var(--ink);white-space:nowrap}
+.brand-dot{width:10px;height:10px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 4px var(--brand-soft)}
+.topbar nav{display:flex;gap:4px;flex:1;justify-content:center}
+.nav-btn{border:1px solid transparent;background:transparent;color:var(--sub);font-size:13px;font-weight:700;padding:7px 12px;border-radius:10px;cursor:pointer;white-space:nowrap}
+.nav-btn:hover{background:#f1f5f9}
+.nav-btn.active{background:var(--brand-soft);color:var(--brand);border-color:#bae6fd}
+.tools{display:flex;gap:6px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--line);background:#fff;color:var(--sub);font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:#f8fafc;border-color:#cbd5e1}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn.primary:hover{background:#0369a1}
+.btn.soft{background:#f0f9ff;color:#0369a1;border-color:#bae6fd}
+.btn.sm{padding:5px 9px;font-size:12px;border-radius:8px}
+.btn.danger{color:#dc2626;border-color:#fecaca}
+main#view{padding:16px 0 36px}
+.foot{padding:14px;color:var(--muted);font-size:12px;text-align:center;border-top:1px solid var(--line-soft)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);margin-bottom:14px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.card-head h2{margin:0;font-size:15px;font-weight:800;color:var(--ink)}
+.sub{font-size:12px;color:var(--muted)}
+.dropzone{border:2px dashed #93c5fd;border-radius:16px;background:linear-gradient(180deg,#ffffff 0%,#f0f9ff 100%);padding:22px 16px;text-align:center;margin-bottom:14px;transition:all .15s}
+.dropzone.drag{border-color:#0284c7;background:#e0f2fe}
+.dropzone h3{margin:0 0 6px;font-size:16px}
+.dropzone p{margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.5}
+.drop-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-card{width:100%;max-width:380px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 12px 32px rgba(15,23,42,.08)}
+.login-card h1{margin:0 0 6px;font-size:20px}
+.login-card input{width:100%;margin:8px 0 14px;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;background:#f8fafc}
+.health-banner{display:flex;align-items:flex-start;gap:12px;border-radius:var(--radius);padding:14px 16px;margin-bottom:14px;border:1px solid var(--ok-bd);background:var(--ok-bg);color:var(--ok-fg)}
+.health-banner.warn{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--warn-fg)}
+.health-banner.alert{background:var(--alert-bg);border-color:var(--alert-bd);color:var(--alert-fg)}
+.health-dot{width:11px;height:11px;border-radius:50%;margin-top:5px;flex-shrink:0;background:#10b981;box-shadow:0 0 0 4px rgba(16,185,129,.18)}
+.health-banner.warn .health-dot{background:#f59e0b;box-shadow:0 0 0 4px rgba(245,158,11,.18)}
+.health-banner.alert .health-dot{background:#ef4444;box-shadow:0 0 0 4px rgba(239,68,68,.18)}
+.health-title{font-size:15px;font-weight:800;margin:0 0 3px}
+.health-desc{font-size:12px;margin:0;opacity:.92;line-height:1.5}
+.pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--line);background:#f8fafc;color:var(--sub)}
+.pill.ok{background:var(--ok-bg);border-color:var(--ok-bd);color:var(--ok-fg)}
+.pill.warn{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--warn-fg)}
+.pill.slip,.pill.alert{background:var(--alert-bg);border-color:var(--alert-bd);color:var(--alert-fg)}
+.pill.info,.pill.pull{background:var(--info-bg);border-color:var(--info-bd);color:var(--info-fg)}
+.pill.click{cursor:pointer}
+.pill.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+.advice-card-wrap{border-color:#fde68a;background:linear-gradient(180deg,#fff 0%,#fffdf7 100%)}
+.advice-list{display:flex;flex-direction:column;gap:9px}
+.advice-item{border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:#fff}
+.advice-item.alert{border-color:var(--alert-bd);background:#fffafa}
+.advice-item.warn{border-color:var(--warn-bd);background:#fffdf5}
+.advice-item.info{border-color:#bae6fd;background:#f8fcff}
+.advice-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.advice-line{font-size:12.5px;color:var(--sub);line-height:1.55;margin-top:3px}
+.advice-line b{color:var(--ink)}
+.hero-trip{background:linear-gradient(180deg,#fff 0%,#f8fbff 100%);border:1px solid #dbeafe;border-radius:16px;padding:16px;box-shadow:var(--shadow);margin-bottom:14px;cursor:pointer}
+.hero-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
+.kpi{background:rgba(255,255,255,.9);border:1px solid var(--line-soft);border-radius:12px;padding:10px 12px}
+.kpi-label{font-size:11px;color:var(--muted);font-weight:700;margin-bottom:4px}
+.kpi-val{font-size:21px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.kpi-val small{font-size:11px;color:var(--muted);margin-left:2px;font-weight:600}
+.kpi-sub{font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spark-hero{width:100%;height:38px;display:block}
+.spark-mini{width:84px;height:24px;display:block}
+.vitals-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.vital{background:#fbfdff;border:1px solid var(--line-soft);border-radius:12px;padding:10px 12px}
+.vital-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;gap:6px}
+.vital-name{font-size:11.5px;font-weight:700;color:var(--muted)}
+.vital-val{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+.vital-val.warn{color:#b45309}.vital-val.alert{color:#dc2626}
+.gauge{position:relative;height:7px;border-radius:999px;background:#e2e8f0}
+.gauge-ok{position:absolute;top:0;bottom:0;border-radius:999px;background:#86efac}
+.gauge-dot{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%);background:#059669;border:2px solid #fff;box-shadow:0 1px 3px rgba(15,23,42,.3)}
+.gauge-dot.warn{background:#d97706}.gauge-dot.alert{background:#dc2626}
+.gauge-scale{display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;margin-top:4px}
+.trip-list{display:flex;flex-direction:column;gap:8px}
+.trip-row{display:grid;grid-template-columns:1.2fr 88px .8fr auto;align-items:center;gap:10px;padding:11px 13px;border:1px solid var(--line-soft);border-radius:12px;background:#fbfdff;cursor:pointer;text-align:left;width:100%}
+.trip-row:hover{border-color:#93c5fd;background:#f0f9ff}
+.trip-time{font-size:14px;font-weight:800;color:var(--ink)}
+.trip-meta{font-size:11.5px;color:var(--muted);margin-top:2px}
+.hud-bar{position:sticky;top:58px;z-index:20;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border:1px solid #cbd5e1;border-radius:12px;padding:8px 12px;margin-bottom:12px;box-shadow:0 4px 12px rgba(15,23,42,.05)}
+.hud-cell{display:flex;align-items:baseline;gap:4px;font-size:11.5px;color:var(--muted)}
+.hud-cell b{font-size:13.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.hud-cell.hot b{color:#dc2626}
+.chart-wrap{position:relative;width:100%;height:230px}
+.chart-wrap canvas{width:100%;height:100%;display:block;touch-action:pan-y}
+.chart-legend{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:6px;font-size:11.5px;color:var(--sub)}
+.lg-item{display:inline-flex;align-items:center;gap:5px}
+.lg-sw{width:10px;height:3px;border-radius:2px;display:inline-block}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.trip-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.trip-bar select{flex:1;min-width:200px;max-width:420px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;font-size:13px;font-weight:700}
+.headline-box{background:linear-gradient(135deg,#fff 0%,#f0f9ff 100%);border:1px solid #bae6fd;border-radius:14px;padding:13px 15px;margin-bottom:12px}
+.headline-text{font-size:15px;font-weight:800;margin:0 0 7px;line-height:1.45}
+.slip-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.slip-card{background:#fff;border:1px solid var(--alert-bd);border-radius:10px;padding:8px 10px;cursor:pointer;min-width:205px;text-align:left}
+.w-quad{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:5px}
+.w-cell{background:#f8fafc;border:1px solid var(--line-soft);border-radius:5px;padding:3px 4px;text-align:center;font-size:11px;font-variant-numeric:tabular-nums}
+.w-cell span{display:block;font-size:9.5px;color:var(--muted)}
+.w-cell.spin{background:#fef2f2;border-color:#fca5a5;color:#b91c1c;font-weight:800}
+.maint-list{display:flex;flex-direction:column;gap:9px}
+.maint-item{border:1px solid var(--line-soft);border-radius:12px;padding:11px 13px;background:#fbfdff}
+.maint-item.due{border-color:var(--alert-bd);background:#fffafa}
+.maint-item.soon{border-color:var(--warn-bd);background:#fffdf5}
+.maint-top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:7px;align-items:center}
+.bar-track{height:6px;border-radius:999px;background:#e2e8f0;overflow:hidden;margin-bottom:7px}
+.bar-fill{height:100%;border-radius:999px;background:#10b981}
+.bar-fill.soon{background:#f59e0b}.bar-fill.due{background:#ef4444}
+.maint-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.inline-form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:9px;padding-top:9px;border-top:1px dashed var(--line)}
+.inline-form label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);font-weight:700}
+.inline-form input,.inline-form select,.car-bar input{padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;background:#fff;color:var(--ink)}
+.car-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;padding:10px 12px;background:#f8fafc;border:1px solid var(--line-soft);border-radius:10px}
+.event-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border:1px solid var(--line-soft);border-radius:10px;background:#fbfdff;font-size:12.5px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:9px 15px;border-radius:999px;font-size:12.5px;font-weight:700;z-index:90;box-shadow:0 8px 20px rgba(15,23,42,.25)}
+@media(max-width:780px){
+  .hero-kpis,.vitals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid-2{grid-template-columns:1fr}
+  .trip-row{grid-template-columns:1fr auto}
+  .hide-sm{display:none!important}
+  .topbar nav{order:3;width:100%;justify-content:space-between;border-top:1px solid var(--line-soft);padding-top:5px}
+  .nav-btn{flex:1;text-align:center;padding:6px 4px}
+  .hud-bar{top:94px}
+  .chart-wrap{height:200px}
+}
+</style>
+</head>
+<body>
+<div id="loginBox" class="login-wrap" hidden>
+  <form id="loginForm" class="login-card">
+    <h1 data-i="login_title">OBD 行车档案</h1>
+    <p class="sub" data-i="login_sub">私有云看板（数据仅保存在你的服务器，未鉴权静默 404）</p>
+    <input id="tokenInput" type="password" autocomplete="current-password" placeholder="X-OBD-Token" required>
+    <button class="btn primary" style="width:100%;padding:10px" type="submit" data-i="login_btn">进入档案</button>
+    <p id="loginErr" style="color:#dc2626;font-size:12px;margin:10px 0 0;min-height:16px"></p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <button id="btnAppBack" class="btn sm" hidden>←</button>
+        <span class="brand-dot"></span>
+        <span id="brandTitle">OBD 行车档案</span>
+      </div>
+      <nav id="nav"></nav>
+      <div class="tools">
+        <button id="btnAddFiles" class="btn sm soft" hidden>+ CSV</button>
+        <button id="btnLang" class="btn sm">EN</button>
+        <button id="btnLogout" class="btn sm" hidden>退出</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap" id="view"></main>
+  <footer class="wrap foot" id="footText">OBD BLE Blackbox · 100% 本地只读解析 · 隐私数据不离机</footer>
+</div>
+<input id="filePick" type="file" multiple accept=".csv,.json,text/csv,application/json" hidden>
+<input id="dirPick" type="file" webkitdirectory multiple hidden>
+<div id="toast" hidden></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ==================== 国际化字典 ==================== */
+const I18N = {
+  zh: {
+    brand: 'OBD 行车档案',
+    tabs: [['home','总览'],['trip','行程详情'],['trend','趋势 & 养车']],
+    drop_h: '拖入行程 CSV / 摸底 JSON 文件，立即离线体检',
+    drop_p: '数据 100% 在你本机浏览器里解析，绝不上传任何服务器。支持微信传到电脑后多选拖入。',
+    pick_files: '选择 CSV / JSON',
+    pick_dir: '选择文件夹',
+    load_demo: '加载示例行程',
+    clear_data: '清空',
+    health_ok: '车况正常 · 无明显异常',
+    health_warn: '车况整体正常 · 有几条实用建议',
+    health_alert: '发现异常需关注',
+    health_empty: '暂未加载行程数据',
+    health_empty_sub: '拖入本机行程 CSV 或点击「加载示例行程」即可预览全部图表与体检建议',
+    advice_h: '实用建议',
+    advice_sub: '简短专业术语 + 大白话原因与建议 · 全绿项自动隐藏',
+    goto_maint: '完整保养表 →',
+    why: '原因：',
+    action: '建议：',
+    see_trip: '看对应行程',
+    mark_done: '已换/已处理',
+    latest_trip: '最新一趟',
+    dur_spd: '时长 / 极速',
+    peak_boost: '峰值相对增压',
+    oil_cool: '机油 / 水温',
+    batt_odo: '12V 电瓶 / 里程',
+    vitals_h: '核心体征绿区标尺',
+    vitals_sub: '圆点落绿区即安心',
+    trips_h: '行程清单',
+    f_all: '全部', f_mov: '行驶', f_evt: '高光/异常',
+    no_trips: '当前筛选下没有记录',
+    pro_mode: '专业模式',
+    reset_zoom: '重置缩放',
+    c1_h: '① 转速与相对增压',
+    c2_h: '② 机油 / 水温 / 进气温',
+    c3_h: '③ 点火提前角与空燃比',
+    c_wheel: '四轮轮速与保护扭矩上限',
+    c_custom: '自选通道叠加对比',
+    t1_h: '① 12V 电瓶电压趋势',
+    t2_h: '② 长期燃油修正 (LTFT ±5% 绿带)',
+    t3_h: '③ 峰值油温 / 水温 / 进气温',
+    t4_h: '④ 峰值增压与退点火',
+    maint_h: '通用养车保养倒计时（存本机浏览器）',
+    maint_sub: '完全脱敏、零预置个人数据；填入你爱车当前里程与上次保养即可自动算倒计时',
+    car_name_ph: '爱车名称（如 2.0T 家用车）',
+    car_odo_ph: '当前里程 km（若无 OBD 里程可手填）',
+    save_car: '保存车辆信息',
+    notes_h: '养车记录本（加油 / 保养）',
+    notes_sub: '存放在你本机浏览器，记一笔即可对照趋势变化',
+    add_note: '添加记录',
+    note_ph: '例如：加满 98# / 更换全合成 0W-20 机油',
+    cat_fuel: '加油', cat_svc: '保养',
+    btn_just_done: '刚换过', btn_edit: '改记录', btn_save: '保存', btn_cancel: '取消', btn_del: '删除',
+    st_due: '已到点', st_soon: '临近', st_ok: '健康', st_unset: '未设置',
+    foot: 'OBD BLE Blackbox · 100% 本地只读解析 · 隐私数据不离机',
+    login_title: 'OBD 行车档案', login_sub: '输入私有云 X-OBD-Token 登录（所有数据接口未鉴权静默 404）', login_btn: '进入档案',
+    logout: '退出', add_csv: '+ 文件',
+  },
+  en: {
+    brand: 'OBD Blackbox Viewer',
+    tabs: [['home','Overview'],['trip','Trip Detail'],['trend','Trends & Care']],
+    drop_h: 'Drop Trip CSV / Probe JSON Files for Offline Diagnostics',
+    drop_p: '100% client-side parsing in your browser. Zero cloud uploads. Multi-file drag & drop supported.',
+    pick_files: 'Choose CSV / JSON',
+    pick_dir: 'Choose Folder',
+    load_demo: 'Load Demo Trip',
+    clear_data: 'Clear',
+    health_ok: 'Vehicle Healthy · No Alerts',
+    health_warn: 'Mostly Healthy · Actionable Advice',
+    health_alert: 'Attention Required',
+    health_empty: 'No Trips Loaded Yet',
+    health_empty_sub: 'Drop local trip CSV files or click "Load Demo Trip" to explore charts and advice.',
+    advice_h: 'Practical Advice',
+    advice_sub: 'Concise technical tag + plain-language cause & action · Healthy items stay hidden',
+    goto_maint: 'Maintenance Table →',
+    why: 'Why: ',
+    action: 'Action: ',
+    see_trip: 'Open Trip',
+    mark_done: 'Mark Done',
+    latest_trip: 'Latest Trip',
+    dur_spd: 'Duration / Top Speed',
+    peak_boost: 'Peak Rel. Boost',
+    oil_cool: 'Oil / Coolant',
+    batt_odo: '12V Battery / Odo',
+    vitals_h: 'Core Vitals (Green Zone)',
+    vitals_sub: 'Dot inside green band = healthy',
+    trips_h: 'Trips',
+    f_all: 'All', f_mov: 'Driving', f_evt: 'Highlights / Alerts',
+    no_trips: 'No trips match this filter',
+    pro_mode: 'Pro Mode',
+    reset_zoom: 'Reset Zoom',
+    c1_h: '1. RPM & Relative Boost',
+    c2_h: '2. Oil / Coolant / Intake Temps',
+    c3_h: '3. Ignition Timing & Lambda',
+    c_wheel: '4-Wheel Speed & ESP Torque Limit',
+    c_custom: 'Custom Channel Overlay',
+    t1_h: '1. 12V Battery Voltage Trend',
+    t2_h: '2. Long-Term Fuel Trim (LTFT ±5%)',
+    t3_h: '3. Peak Oil / Coolant / IAT Temps',
+    t4_h: '4. Peak Boost & Knock Retard',
+    maint_h: 'Maintenance Countdown (Stored Locally)',
+    maint_sub: 'Generic & privacy-clean: enter your own odometer & last service to track intervals locally.',
+    car_name_ph: 'Vehicle label (e.g. 2.0T Sedan)',
+    car_odo_ph: 'Current odometer (km)',
+    save_car: 'Save Vehicle',
+    notes_h: 'Fuel & Service Log',
+    notes_sub: 'Saved locally in your browser',
+    add_note: 'Add Entry',
+    note_ph: 'e.g. Filled 98 RON / Oil & filter change',
+    cat_fuel: 'Fuel', cat_svc: 'Service',
+    btn_just_done: 'Done Today', btn_edit: 'Edit', btn_save: 'Save', btn_cancel: 'Cancel', btn_del: 'Delete',
+    st_due: 'Due', st_soon: 'Soon', st_ok: 'OK', st_unset: 'Not set',
+    foot: 'OBD BLE Blackbox · 100% Local Read-Only Analysis · Data Never Leaves Your Device',
+    login_title: 'OBD Blackbox Viewer', login_sub: 'Enter your private server X-OBD-Token', login_btn: 'Unlock',
+    logout: 'Lock', add_csv: '+ Files',
+  }
+};
+
+const MODE = window.AndroidOBD ? 'android'
+  : (location.protocol.startsWith('http') && /\/ui\/?$/.test(location.pathname) ? 'server' : 'local');
+const API_BASE = location.pathname.replace(/\/ui\/?$/, '').replace(/\/$/, '') + '/api/ui/';
+const LS_KEY = 'obd_blackbox_viewer_v1';
+const TOKEN_KEY = 'obd_blackbox_server_token';
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+const fmt = (v, d = 1) => (v == null || !Number.isFinite(Number(v))) ? '—' : Number(v).toFixed(d);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const med = arr => { if (!arr.length) return null; const s = [...arr].sort((a,b)=>a-b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1]+s[m])/2; };
+const fmtDur = s => { if (s == null) return '—'; const m = Math.floor(s/60), r = Math.floor(s%60); return m > 0 ? `${m}m${String(r).padStart(2,'0')}s` : `${r}s`; };
+const todayIso = () => new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+
+let lang = (() => {
+  try {
+    if (window.AndroidOBD && typeof window.AndroidOBD.getLocale === 'function') {
+      return String(window.AndroidOBD.getLocale()).startsWith('zh') ? 'zh' : 'en';
+    }
+  } catch(_) {}
+  return (navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+})();
+const T = k => (I18N[lang] && I18N[lang][k]) || I18N.zh[k] || k;
+
+/* ==================== 本地保养配置（零硬编码个人数据） ==================== */
+const DEFAULT_MAINT = [
+  { id:'oil', zh:'机油 & 机滤', en:'Engine Oil & Filter', tag:'Oil', intKm:10000, intMo:12, warnKm:1500, warnMo:1,
+    why_zh:'机油长期高温剪切后会衰减稀释，超期会加剧磨损并推高油温。',
+    act_zh:'按原厂认证规格（每 7,500–10,000 km 或 1 年）更换机油和机滤。',
+    why_en:'Oil shears and dilutes over heat cycles, increasing wear and oil temperatures.',
+    act_en:'Replace engine oil & filter per OEM spec every 7,500–10,000 km or 12 months.' },
+  { id:'spark', zh:'火花塞', en:'Spark Plugs', tag:'Ignition', intKm:40000, intMo:null, warnKm:3000, warnMo:null,
+    why_zh:'涡轮直喷机型对点火能量敏感，火花塞电极老化间隙变大后容易诱发爆震退点火或击穿线圈。',
+    act_zh:'临近 3–4 万 km 建议按原厂规格成套更换，换完点一下「刚换过」重算。',
+    why_en:'Worn plug electrodes weaken spark energy, causing knock retard or coil stress.',
+    act_en:'Replace full set with OEM-spec plugs around 30–40k km and click Done.' },
+  { id:'brake', zh:'刹车油（制动液）', en:'Brake Fluid', tag:'DOT4', intKm:null, intMo:24, warnKm:null, warnMo:2,
+    why_zh:'刹车油会持续吸收空气水分导致沸点下降，超期后连续重刹容易脚感变软。',
+    act_zh:'按时间每 2 年（新车首次满 3 年）更换一次制动液。',
+    why_en:'Brake fluid absorbs moisture over time, lowering boiling point under heavy braking.',
+    act_en:'Flush brake fluid every 2 years (3 years for first factory fill).' },
+  { id:'filter', zh:'空气 & 空调滤芯', en:'Air & Cabin Filters', tag:'Filters', intKm:20000, intMo:24, warnKm:2000, warnMo:2,
+    why_zh:'空滤堵塞会增大进气阻力；空调滤芯过脏会减弱风量并产生异味。',
+    act_zh:'每 1.5–2 万 km 更换合格原厂/品牌滤芯即可。',
+    why_en:'Clogged air filters restrict airflow; dirty cabin filters reduce HVAC flow.',
+    act_en:'Replace intake and cabin filters every 15–20k km.' },
+  { id:'tires', zh:'轮胎花纹与换位', en:'Tires & Rotation', tag:'Tires', intKm:45000, intMo:60, warnKm:5000, warnMo:3,
+    why_zh:'花纹过浅或前后新旧差异过大会显著降低雨雪湿滑路面抓地力与排水能力。',
+    act_zh:'定期量沟槽深度（低于 3 mm 尽快换），注意四轮花纹均衡。',
+    why_en:'Shallow tread or mismatched tire wear reduces wet/snow grip and stability.',
+    act_en:'Inspect tread depth (replace near 3 mm) and keep axle wear balanced.' },
+  { id:'atf', zh:'变速箱油 & 差速器油', en:'Transmission & Diff Fluid', tag:'Drivetrain', intKm:60000, intMo:null, warnKm:5000, warnMo:null,
+    why_zh:'城市拥堵启停工况下 6 万 km 左右油液性能明显衰减，提前换可防低速顿挫。',
+    act_zh:'6 万 km 大保养时按变速箱型号规范更换油液与滤网。',
+    why_en:'Stop-and-go heat degrades ATF by ~60k km even on "lifetime" gearboxes.',
+    act_en:'Schedule fluid + filter service around 60k km for smooth shifts.' }
+];
+
+function loadStore() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(_) {}
+  return { carName: '', manualOdo: null, maint: {}, notes: [] };
+}
+function saveStore(st) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(st)); } catch(_) {}
+}
+
+let store = loadStore();
+let state = {
+  tab: 'home',
+  filter: 'all',
+  trips: [],     // parsed summaries (newest first)
+  probes: [],    // parsed probe objects (oldest -> newest)
+  activeTripId: null,
+  proMode: false,
+  proPicked: ['rpm','boost_bar','coolant_c','oil_c'],
+  zoomSpan: null,
+  editingMaintId: null,
+};
+
+let toastTimer = null;
+function showToast(msg) {
+  clearTimeout(toastTimer);
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.hidden = false;
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2400);
+}
+
+/* ==================== CSV 与 Probe 解析 + 通用分析引擎 ==================== */
+function parseCsvText(name, text) {
+  const clean = text.replace(/^\uFEFF/, '');
+  const lines = clean.split(/\r?\n/).filter(l => l.trim().length > 0);
+  if (lines.length < 2) return null;
+  const header = lines[0].split(',').map(h => h.trim());
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(',');
+    if (cols.length < 2) continue;
+    const raw = {};
+    for (let j = 0; j < header.length; j++) raw[header[j]] = (cols[j] || '').trim();
+    const pick = (...ks) => { for (const k of ks) { const v = num(raw[k]); if (v != null) return v; } return null; };
+    const t = pick('t_sec', 'time_s', 'elapsed_s');
+    const ts = raw.timestamp || '';
+    const mapKpa = pick('map_kpa', 'map_hi_kpa', 'pid_0B', 'pid_87');
+    const baroKpa = pick('baro_kpa', 'pid_33') ?? 101.3;
+    let boost = pick('boost_bar', 'boost_rel_bar');
+    if (boost == null && mapKpa != null) boost = Number(((mapKpa - baroKpa) / 100).toFixed(3));
+    const r = {
+      t: t != null ? t : i - 1,
+      ts,
+      rpm: pick('rpm', 'pid_0C'),
+      speed_kmh: pick('speed_kmh', 'pid_0D'),
+      boost_bar: boost,
+      timing_deg: pick('timing_deg', 'pid_0E'),
+      iat_c: pick('iat_c', 'cact_b1s1_c', 'pid_77', 'pid_68', 'pid_0F'),
+      coolant_c: pick('coolant_c', 'pid_05'),
+      oil_c: pick('oil_c', 'pid_5C'),
+      atf_c: pick('atf_c', 'tcu_oil_temp'),
+      egt_c: pick('egt_c', 'pid_3C', 'pid_78'),
+      lambda1: pick('lambda1', 'pid_34'),
+      throttle_pct: pick('throttle_pct', 'pid_11'),
+      pedal_pct: pick('pedal_pct', 'pid_49'),
+      ltft_b1: pick('ltft_b1', 'ltft_b1_pct', 'pid_07'),
+      stft_b1: pick('stft_b1', 'pid_06'),
+      tq_nm: pick('tq_nm', 'pid_62'),
+      tq_limit_nm: pick('tq_limit_nm'),
+      gear: pick('gear'),
+      rail_kpa: pick('rail_kpa', 'pid_23'),
+      gpf_ash_pct: pick('gpf_ash_pct'),
+      gpf_soot_pct: pick('gpf_soot_pct'),
+      kr1: pick('kr1'), kr2: pick('kr2'), kr3: pick('kr3'), kr4: pick('kr4'), kr5: pick('kr5'), kr6: pick('kr6'),
+      wl_fl_kmh: pick('wl_fl_kmh'), wl_fr_kmh: pick('wl_fr_kmh'), wl_rl_kmh: pick('wl_rl_kmh'), wl_rr_kmh: pick('wl_rr_kmh'),
+    };
+    rows.push(r);
+  }
+  if (rows.length < 2) return null;
+  return summarizeTrip(name, rows);
+}
+
+function detectSlips(rows) {
+  // 剔除正常低速大角度转弯阿克曼轮差：检查左右不对称度 |(FL-FR)-(RL-RR)| 与超额前后轴差 + ESP 减扭
+  const hits = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const w = [r.wl_fl_kmh, r.wl_fr_kmh, r.wl_rl_kmh, r.wl_rr_kmh];
+    const hasW = w.every(v => v != null && v >= 0 && v <= 350);
+    const ped = r.pedal_pct ?? r.throttle_pct ?? 0;
+    const rpm = r.rpm ?? 0;
+    let wHit = false, score = 0;
+    if (hasW) {
+      const [fl, fr, rl, rr] = w;
+      const lrAsym = Math.abs((fl - fr) - (rl - rr));
+      const lrAvg = Math.abs((fl - fr) + (rl - rr)) / 2;
+      const axleDiff = Math.abs((fl + fr) / 2 - (rl + rr) / 2);
+      const axleEx = Math.max(0, axleDiff - (0.65 * lrAvg + 0.6));
+      score = Math.max(lrAsym, axleEx);
+      const spd = r.speed_kmh ?? ((fl + fr + rl + rr) / 4);
+      if (spd <= 15) {
+        const oneSpin = Math.min(...w) <= 1.5 && Math.max(...w) >= 4.0 && score >= 2.0;
+        if ((ped >= 15.5 || rpm >= 950) && (lrAsym >= 2.2 || axleEx >= 2.2 || oneSpin)) wHit = true;
+      } else {
+        const th = Math.max(2.6, 0.06 * Math.max(spd, 20));
+        if (score >= th && (axleEx >= 2.4 || lrAsym >= th || ped >= 25)) wHit = true;
+      }
+    }
+    let espHit = false;
+    if (i > 0 && r.tq_limit_nm != null && r.tq_limit_nm <= 750 && (ped >= 18 || rpm >= 1050)) {
+      const prev = rows[i - 1];
+      if (prev.tq_limit_nm != null && (prev.tq_limit_nm - r.tq_limit_nm) >= 150) {
+        const up = (r.gear != null && prev.gear != null && r.gear > prev.gear);
+        if (!up) espHit = true;
+      }
+    }
+    if (wHit || espHit) hits.push({ i, t: r.t, ts: (r.ts || '').slice(11,19), wHit, espHit, score, spd: r.speed_kmh ?? 0, tql: r.tq_limit_nm, w: hasW ? w.map(x => Number(x.toFixed(1))) : null });
+  }
+  const merged = [];
+  for (const h of hits) {
+    const last = merged[merged.length - 1];
+    if (last && h.t - last.end <= 2.5) {
+      last.end = h.t; last.n++;
+      if (h.score > last.score) { last.score = h.score; last.w = h.w; last.at = h.t; last.spd = h.spd; }
+      if (h.espHit) last.espHit = true;
+      if (h.tql != null && (last.minTql == null || h.tql < last.minTql)) last.minTql = h.tql;
+    } else {
+      merged.push({ start: h.t, end: h.t, at: h.t, ts: h.ts, score: h.score, spd: h.spd, w: h.w, espHit: h.espHit, wHit: h.wHit, minTql: h.tql, n: 1 });
+    }
+  }
+  return merged;
+}
+
+function detectKnock(rows) {
+  const krKeys = ['kr1','kr2','kr3','kr4','kr5','kr6'];
+  let worst = 0, worstCyl = null, worstT = null, events = 0, inEv = false;
+  const hitCyls = new Set();
+  let hasDirectKr = false;
+  for (const r of rows) {
+    const vals = krKeys.map(k => [k, r[k]]).filter(([,v]) => v != null);
+    if (!vals.length) continue;
+    hasDirectKr = true;
+    for (const [k, v] of vals) if (v <= -2.25) hitCyls.add(k);
+    vals.sort((a,b) => a[1] - b[1]);
+    const [cyl, v] = vals[0];
+    if (v < worst) { worst = v; worstCyl = cyl; worstT = r.t; }
+    if (v <= -2.25) { if (!inEv) { events++; inEv = true; } } else inEv = false;
+  }
+  // 通用车型无 kr 通道时，使用高负荷转速上升段点火角骤降作为近似参考
+  let timingDrops = 0, worstDrop = 0, dropT = null;
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i-1], b = rows[i];
+    if (a.rpm == null || b.rpm == null || a.timing_deg == null || b.timing_deg == null) continue;
+    const hiLoad = (b.throttle_pct != null && b.throttle_pct >= 60) || (b.boost_bar != null && b.boost_bar >= 0.35);
+    const d = b.timing_deg - a.timing_deg;
+    if (hiLoad && b.rpm > a.rpm && d <= -3.0) {
+      timingDrops++;
+      if (d < worstDrop) { worstDrop = d; dropT = b.t; }
+    }
+  }
+  return {
+    direct: hasDirectKr,
+    worst: hasDirectKr ? Number(worst.toFixed(2)) : Number(worstDrop.toFixed(2)),
+    events: hasDirectKr ? events : timingDrops,
+    cyl: hasDirectKr ? worstCyl : 'timing',
+    cyls: [...hitCyls].sort(),
+    multi: hitCyls.size >= 2,
+    at: hasDirectKr ? worstT : dropT,
+  };
+}
+
+function detectAccel(rows) {
+  const bands = [['0-100',0,100,3,22],['60-120',60,120,2,20],['100-160',100,160,2.5,26]];
+  const interp = (r0, r1, v) => r1.speed_kmh === r0.speed_kmh ? r1.t : r0.t + clamp((v - r0.speed_kmh)/(r1.speed_kmh - r0.speed_kmh),0,1)*(r1.t - r0.t);
+  const out = [];
+  for (const [label, lo, hi, minS, maxS] of bands) {
+    let best = null;
+    for (let i = 1; i < rows.length; i++) {
+      const sp0 = rows[i-1].speed_kmh, sp1 = rows[i].speed_kmh;
+      if (sp0 == null || sp1 == null || rows[i].t - rows[i-1].t > 3) continue;
+      if (lo === 0 ? !(sp0 <= 1 && sp1 > 1) : !(sp0 < lo && sp1 >= lo)) continue;
+      const t0 = lo === 0 ? rows[i-1].t : interp(rows[i-1], rows[i], lo);
+      let pk = sp1;
+      for (let j = i; j < rows.length; j++) {
+        const sj = rows[j].speed_kmh;
+        if (sj == null || (j > i && rows[j].t - rows[j-1].t > 3) || rows[j].t - t0 > maxS || sj < pk - 8) break;
+        if (sj > pk) pk = sj;
+        if (sj >= hi) {
+          const t1 = interp(rows[j-1], rows[j], hi);
+          const sec = Number((t1 - t0).toFixed(1));
+          if (sec >= minS && sec <= maxS && (!best || sec < best.sec)) {
+            best = { band: label, sec, start: t0, end: t1 };
+          }
+          break;
+        }
+      }
+    }
+    if (best) out.push(best);
+  }
+  return out;
+}
+
+function summarizeTrip(name, rows) {
+  const id = name.replace(/\.csv$/i, '');
+  const vals = k => rows.map(r => r[k]).filter(v => v != null);
+  const maxOf = k => { const a = vals(k); return a.length ? Math.max(...a) : null; };
+  const dur = Math.max(0, rows[rows.length-1].t - rows[0].t);
+  const maxSpd = maxOf('speed_kmh') ?? 0;
+  const moving = maxSpd >= 5;
+  const slips = detectSlips(rows);
+  const knock = detectKnock(rows);
+  const accel = detectAccel(rows);
+  const ltft = med(vals('ltft_b1'));
+  // 速度迷你曲线（最多 26 点）
+  const spds = vals('speed_kmh');
+  const spark = [];
+  if (spds.length >= 2 && maxSpd >= 5) {
+    const pts = Math.min(26, spds.length);
+    for (let k = 0; k < pts; k++) {
+      const a = Math.floor(k * spds.length / pts), b = Math.max(a + 1, Math.floor((k+1)*spds.length/pts));
+      spark.push(Math.round(Math.max(...spds.slice(a, b))));
+    }
+  }
+  let ts = rows[0].ts || '';
+  if (!ts) {
+    const m = id.match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/);
+    if (m) ts = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`;
+  }
+  const availCols = Object.keys(rows[0]).filter(k => !['t','ts'].includes(k) && rows.some(r => r[k] != null));
+  return {
+    id, name, ts, duration: dur, n: rows.length, moving, rows, availCols,
+    peaks: {
+      speed_kmh: maxOf('speed_kmh'), boost_bar: maxOf('boost_bar'), rpm: maxOf('rpm'),
+      oil_c: maxOf('oil_c'), coolant_c: maxOf('coolant_c'), iat_c: maxOf('iat_c'),
+      atf_c: maxOf('atf_c'), gpf_ash_pct: maxOf('gpf_ash_pct'), gpf_soot_pct: maxOf('gpf_soot_pct'),
+      tq_nm: maxOf('tq_nm'),
+    },
+    ltft: ltft != null ? Number(ltft.toFixed(2)) : null,
+    slips, knock, accel, spark,
+  };
+}
+
+function parseProbeText(name, text) {
+  try {
+    const obj = JSON.parse(text);
+    const vRaw = String(obj.voltage || '').toUpperCase().replace('V', '').trim();
+    const v = num(vRaw);
+    const e = obj.engine_7E0 || obj.ecus?.engine_7E0 || {};
+    const t = obj.tcu_7E1 || obj.ecus?.tcu_7E1 || {};
+    const odo = num(e.odometer_km ?? obj.odometer_km);
+    const obd03 = String(obj.obd_03_raw || '').trim();
+    const hasDtc = !!(
+      (Array.isArray(obj.dtcs) && obj.dtcs.length > 0) ||
+      (obd03 && !/^(NO DATA|7E[89]024300(\s+7E[89]024300)*)$/i.test(obd03.replace(/\s+/g, ' ').replace(/43\s*00/g, '4300')))
+    );
+    return {
+      name, ts: obj.ts || obj.timestamp || '',
+      voltage_v: (v != null && v >= 6 && v <= 18) ? Number(v.toFixed(2)) : null,
+      odometer: odo,
+      gpf_ash: num(e.gpf_ash_pct),
+      gpf_soot: num(e.gpf_soot_pct),
+      atf_c: num(t.atf_c),
+      hasDtc,
+      rawDtc: obd03.slice(0, 60),
+    };
+  } catch(_) { return null; }
+}
+
+function currentOdo() {
+  for (let i = state.probes.length - 1; i >= 0; i--) {
+    if (state.probes[i].odometer != null) return state.probes[i].odometer;
+  }
+  return store.manualOdo != null ? Number(store.manualOdo) : null;
+}
+
+function evalMaintenance() {
+  const odo = currentOdo();
+  const now = new Date();
+  return DEFAULT_MAINT.map(sp => {
+    const rec = store.maint[sp.id];
+    const title = lang === 'zh' ? sp.zh : sp.en;
+    const why = lang === 'zh' ? sp.why_zh : sp.why_en;
+    const action = lang === 'zh' ? sp.act_zh : sp.act_en;
+    if (!rec) {
+      return { ...sp, title, why, action, status: 'unset', pct: 0, remainText: T('st_unset'), lastDate: '', lastKm: null, note: '' };
+    }
+    let remKm = null, pctKm = 0, remMo = null, pctMo = 0;
+    if (odo != null && sp.intKm && rec.lastKm != null) {
+      const used = Math.max(0, odo - Number(rec.lastKm));
+      remKm = sp.intKm - used;
+      pctKm = (used / sp.intKm) * 100;
+    }
+    if (rec.lastDate && sp.intMo) {
+      const dt = new Date(rec.lastDate);
+      if (!Number.isNaN(dt.getTime())) {
+        const usedMo = Math.max(0, (now - dt) / (86400000 * 30.4375));
+        remMo = sp.intMo - usedMo;
+        pctMo = (usedMo / sp.intMo) * 100;
+      }
+    }
+    let status = 'ok';
+    if ((remKm != null && remKm <= 0) || (remMo != null && remMo <= 0)) status = 'due';
+    else if ((remKm != null && sp.warnKm && remKm <= sp.warnKm) || (remMo != null && sp.warnMo && remMo <= sp.warnMo)) status = 'soon';
+    const parts = [];
+    if (remKm != null) parts.push(remKm <= 0 ? (lang==='zh'?`已超 ${Math.round(-remKm).toLocaleString()} km`:`Over by ${Math.round(-remKm).toLocaleString()} km`) : (lang==='zh'?`剩约 ${Math.round(remKm).toLocaleString()} km`:`${Math.round(remKm).toLocaleString()} km left`));
+    if (remMo != null) parts.push(remMo <= 0 ? (lang==='zh'?`已超 ${(-remMo).toFixed(1)} 个月`:`Over by ${(-remMo).toFixed(1)} mo`) : (lang==='zh'?`剩约 ${Math.round(remMo)} 个月`:`${Math.round(remMo)} mo left`));
+    return {
+      ...sp, title, why, action, status,
+      pct: Math.min(100, Math.max(pctKm, pctMo)),
+      remainText: parts.join(' · ') || (lang==='zh'?'已登记':'Tracked'),
+      lastDate: rec.lastDate || '', lastKm: rec.lastKm ?? 0, note: rec.note || '',
+    };
+  });
+}
+
+function buildAdvice(maint) {
+  const cards = [];
+  const zh = lang === 'zh';
+  const latestProbe = state.probes[state.probes.length - 1] || null;
+  if (latestProbe && latestProbe.hasDtc) {
+    cards.push({
+      level:'alert', tag:'DTC',
+      title: zh ? '检出故障码 (DTC)' : 'Active Trouble Code (DTC) Detected',
+      why: zh ? 'ECU 存有活跃故障码记录，说明某个传感器或执行机构触发了故障阈值。' : 'ECU reported an active DTC indicating a fault threshold was triggered.',
+      action: zh ? '若仪表同步亮灯，请尽快用诊断仪查看具体码号并进店检查。' : 'Read the exact DTC code with a scanner and inspect if the MIL is illuminated.',
+    });
+  }
+  // 爆震退点火 / 退火
+  const recentMov = state.trips.filter(t => t.moving).slice(0, 3);
+  if (recentMov.length) {
+    const wt = recentMov.reduce((a,b) => (b.knock.worst < a.knock.worst ? b : a), recentMov[0]);
+    if (wt.knock.worst <= -3.0 && wt.knock.events > 0) {
+      const multi = wt.knock.multi;
+      const tag = zh
+        ? `退点火 ${wt.knock.worst.toFixed(1)}°${wt.knock.direct ? (multi ? ' · 多缸' : ' · '+wt.knock.cyl) : ' · 高负荷'}`
+        : `Knock Retard ${wt.knock.worst.toFixed(1)}°`;
+      cards.push({
+        level: wt.knock.worst <= -7.5 ? 'alert' : 'warn',
+        tag,
+        title: zh ? (multi ? `多缸爆震退火（最深 ${wt.knock.worst.toFixed(1)}°）` : `高负荷退点火偏深（${wt.knock.worst.toFixed(1)}°）`) : `Notable Ignition Retard (${wt.knock.worst.toFixed(1)}°)`,
+        why: zh ? '电脑检测到轻微爆震，为护机主动推迟点火（“退火”）；常见原因是这箱油抗爆余量不足，或火花塞老化点火变弱。' : 'ECU pulled timing to prevent knock—most commonly due to fuel octane margin or aging spark plugs.',
+        action: zh ? '下箱油先换正规油站更高标号汽油（如 98 号）对比观察；若火花塞已接近 3–4 万 km 且仍频繁退火，建议成套更换。' : 'Try a tank of higher-octane fuel to compare; if plugs are near 30–40k km and retard persists, replace spark plugs.',
+        tripId: wt.id,
+      });
+    }
+  }
+  // 12V 电瓶
+  const recentV = state.probes.slice(-5).map(p => p.voltage_v).filter(v => v != null);
+  const vNow = latestProbe?.voltage_v ?? null;
+  if ((vNow != null && vNow < 12.0) || recentV.filter(v => v < 12.0).length >= 2) {
+    const vShow = (vNow != null && vNow < 12.0) ? vNow : Math.min(...recentV);
+    cards.push({
+      level: vShow < 11.7 ? 'alert' : 'warn',
+      tag: `12V ${vShow.toFixed(2)}V`,
+      title: zh ? '静态电瓶电压偏低' : 'Low 12V Battery Voltage',
+      why: zh ? '着车前静态电压低于 12.0V，多半是短途启停频繁充不满，或电瓶寿命衰退。' : 'Resting voltage below 12.0V suggests short-trip depletion or an aging battery.',
+      action: zh ? '跑一趟 30 分钟以上顺畅路充一充；若静置一晚仍低于 12.0V，建议测电瓶健康度防亏电。' : 'Take a 30+ min drive to recharge; if overnight voltage stays <12.0V, load-test the battery.',
+    });
+  }
+  // LTFT 油修
+  const ltft = state.trips.slice(0, 3).map(t => t.ltft).find(v => v != null);
+  if (ltft != null && Math.abs(ltft) > 6.5) {
+    cards.push({
+      level: Math.abs(ltft) > 10 ? 'alert' : 'warn',
+      tag: `LTFT ${ltft > 0 ? '+' : ''}${ltft.toFixed(1)}%`,
+      title: zh ? `长期燃油修正偏离（${ltft > 0 ? '偏稀' : '偏浓'}）` : `Long-Term Fuel Trim Drift (${ltft > 0 ? 'Lean' : 'Rich'})`,
+      why: zh ? '电脑持续大幅加减喷油来维持空燃比，常见原因包括进气轻微漏气、碳罐电磁阀或油品波动。' : 'ECU is applying sustained fuel correction—often intake leaks, EVAP purge valve, or fuel variance.',
+      action: zh ? '连续观察 3 趟是否回到 ±5% 绿区；若持续偏离，进店检查进气管路密闭性与燃油压力。' : 'Monitor over 3 trips; inspect intake vacuum integrity and fuel delivery if it stays outside ±5%.',
+    });
+  }
+  // 温度与 GPF
+  const t0 = state.trips[0];
+  if (t0) {
+    if (t0.peaks.coolant_c != null && t0.peaks.coolant_c >= 105) {
+      cards.push({ level:'alert', tag:`Coolant ${Math.round(t0.peaks.coolant_c)}°C`,
+        title: zh ? '冷却液温度偏高' : 'High Coolant Temperature',
+        why: zh ? '水温达到 105°C 以上说明散热余量不足，需警惕冷却液渗漏、节温器或水泵异常。' : 'Coolant >=105°C indicates reduced cooling margin (low level, thermostat, or pump).',
+        action: zh ? '冷车检查副水壶液位与管路有无渗漏结晶；持续偏高勿激烈驾驶并尽快检修。' : 'Check coolant level when cold and inspect hoses; avoid high load until verified.',
+        tripId: t0.id });
+    }
+    if (t0.peaks.oil_c != null && t0.peaks.oil_c >= 115) {
+      cards.push({ level:'warn', tag:`Oil ${Math.round(t0.peaks.oil_c)}°C`,
+        title: zh ? '近期机油温度偏高' : 'Elevated Oil Temperature',
+        why: zh ? '高负荷持续加速或机油衰减都会推高油温，降低油膜保护余量。' : 'Sustained spirited driving or degraded oil elevates oil temp.',
+        action: zh ? '激烈驾驶后缓行 2–3 分钟再熄火；日常温柔开也过 110°C 请查机油液位。' : 'Cool down for 2–3 minutes before shutoff; check oil level if high during normal cruising.',
+        tripId: t0.id });
+    }
+    if (t0.peaks.iat_c != null && t0.peaks.iat_c >= 58) {
+      cards.push({ level:'warn', tag:`IAT ${Math.round(t0.peaks.iat_c)}°C`,
+        title: zh ? '进气温度偏高（热衰减）' : 'High Intake Air Temp (Heat Soak)',
+        why: zh ? '中冷散热受限或高温堵车后急加速会导致进气温飙升，电脑会自动收动力防爆震。' : 'Intercooler heat soak raises intake temp and reduces power margin.',
+        action: zh ? '高温天避免连续地板油，检查中冷器表面是否被柳絮/泥沙堵塞。' : 'Avoid back-to-back pulls in hot weather and check intercooler airflow.',
+        tripId: t0.id });
+    }
+    if (t0.peaks.gpf_soot_pct != null && t0.peaks.gpf_soot_pct >= 50) {
+      cards.push({ level:'warn', tag:`GPF ${Math.round(t0.peaks.gpf_soot_pct)}%`,
+        title: zh ? 'GPF 颗粒捕捉器碳载偏高' : 'Elevated GPF Soot Load',
+        why: zh ? '短途低速偏多，排气管温度不够高导致碳烟来不及自动再生烧掉。' : 'Frequent short trips prevent passive GPF regeneration.',
+        action: zh ? '找机会跑一趟 20 分钟以上、80 km/h 以上的高速/快速路自动高温清碳。' : 'Drive 20+ min at highway speed (80+ km/h) to allow passive regeneration.' });
+    }
+  }
+  // 真实车轮打滑
+  const recentSlips = state.trips.slice(0, 3).reduce((s,t) => s + t.slips.length, 0);
+  if (recentSlips > 0) {
+    const st = state.trips.slice(0, 3).find(t => t.slips.length > 0);
+    cards.push({
+      level:'warn', tag: zh ? `打滑/ESP ${recentSlips} 次` : `Wheel Slip / ESP (${recentSlips})`,
+      title: zh ? '近 3 趟检出真实车轮打滑' : 'Wheel Slip or ESP Cut Detected',
+      why: zh ? '四轮出现单轮空转、轴间速差或 ESP 主动减扭（已过滤正常转弯轮差），说明路面附着力不足。' : 'True wheel spin or ESP torque intervention detected (normal turns filtered out).',
+      action: zh ? '雨雪湿滑路提前缓给油/切雪地模式，顺带检查轮胎花纹深度。' : 'Use gentle throttle/snow mode on slick roads and inspect tire tread depth.',
+      tripId: st?.id,
+    });
+  }
+  // 用户已配置的到期保养项
+  for (const m of maint) {
+    if (m.status !== 'due' && m.status !== 'soon') continue;
+    cards.push({
+      level: m.status === 'due' ? 'warn' : 'info',
+      tag: `${m.tag} · ${m.remainText}`,
+      title: zh ? `${m.title}${m.status === 'due' ? '已到点' : '临近更换'}` : `${m.title} (${m.status === 'due' ? 'Due' : 'Soon'})`,
+      why: m.why, action: m.action, maintId: m.id,
+    });
+  }
+  const rank = { alert:0, warn:1, info:2 };
+  return cards.sort((a,b) => (rank[a.level] ?? 9) - (rank[b.level] ?? 9));
+}
+
+function buildVitals() {
+  const zh = lang === 'zh';
+  const latestProbe = state.probes[state.probes.length - 1] || null;
+  const firstPeak = k => { for (const t of state.trips) if (t.peaks[k] != null) return t.peaks[k]; return null; };
+  const ltft = state.trips.map(t => t.ltft).find(v => v != null) ?? null;
+  const mk = (id, name, val, unit, lo, hi, glo, ghi, dec=1) => {
+    let status = 'na';
+    if (val != null) status = (val >= glo && val <= ghi) ? 'ok' : ((val < glo-(hi-lo)*0.12 || val > ghi+(hi-lo)*0.12) ? 'alert' : 'warn');
+    return { id, name, val, unit, lo, hi, glo, ghi, dec, status };
+  };
+  return [
+    mk('volt', zh?'12V 电瓶电压':'12V Battery', latestProbe?.voltage_v ?? null, 'V', 11, 15.6, 12.0, 15.2, 2),
+    mk('ltft', zh?'长期燃油修正':'LTFT Fuel Trim', ltft, '%', -12, 12, -5, 5, 2),
+    mk('oil', zh?'近期最高机油温':'Peak Oil Temp', firstPeak('oil_c'), '°C', 40, 135, 70, 115, 1),
+    mk('cool', zh?'近期最高水温':'Peak Coolant', firstPeak('coolant_c'), '°C', 50, 115, 80, 103, 1),
+    mk('iat', zh?'近期最高进气温':'Peak Intake (IAT)', firstPeak('iat_c'), '°C', 0, 75, 5, 55, 1),
+    mk('gpf', zh?'GPF 灰分/碳载':'GPF Ash / Soot', firstPeak('gpf_ash_pct') ?? firstPeak('gpf_soot_pct'), '%', 0, 100, 0, 60, 1),
+  ].filter(v => v.val != null || ['volt','ltft','oil','cool'].includes(v.id));
+}
+
+/* ==================== 纯 Canvas 高清交互图表引擎（零依赖） ==================== */
+function drawCanvasChart(canvasId, seriesList, opts = {}) {
+  const cvs = document.getElementById(canvasId);
+  if (!cvs) return;
+  const rect = cvs.getBoundingClientRect();
+  const W = Math.max(260, rect.width || cvs.parentElement.clientWidth || 320);
+  const H = Math.max(160, rect.height || 220);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cvs.width = Math.round(W * dpr);
+  cvs.height = Math.round(H * dpr);
+  const ctx = cvs.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const validSeries = seriesList.filter(s => s.pts && s.pts.length > 0);
+  const pad = { l: 42, r: validSeries.some(s => s.yAxis === 1) ? 42 : 14, t: 12, b: 24 };
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+
+  const draw = (hoverX = null) => {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    if (!validSeries.length) {
+      ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('—', W/2, H/2);
+      return;
+    }
+    let xMin = Infinity, xMax = -Infinity;
+    for (const s of validSeries) for (const [x] of s.pts) { if (x < xMin) xMin = x; if (x > xMax) xMax = x; }
+    if (opts.xRange) { xMin = opts.xRange[0]; xMax = opts.xRange[1]; }
+    if (xMax <= xMin) xMax = xMin + 1;
+
+    const yBounds = [0, 1].map(ax => {
+      const ys = [];
+      for (const s of validSeries) if ((s.yAxis || 0) === ax) for (const [x, y] of s.pts) if (x >= xMin && x <= xMax && y != null) ys.push(y);
+      if (!ys.length) return [0, 1];
+      let lo = Math.min(...ys), hi = Math.max(...ys);
+      if (opts.yMin?.[ax] != null) lo = Math.min(lo, opts.yMin[ax]);
+      if (opts.yMax?.[ax] != null) hi = Math.max(hi, opts.yMax[ax]);
+      if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+      const margin = (hi - lo) * 0.1;
+      return [lo - margin, hi + margin];
+    });
+
+    const sx = x => pad.l + ((x - xMin) / (xMax - xMin)) * pw;
+    const sy = (y, ax=0) => pad.t + ph - ((y - yBounds[ax][0]) / (yBounds[ax][1] - yBounds[ax][0])) * ph;
+
+    // 可选健康绿带
+    if (opts.greenBand) {
+      const [gLo, gHi] = opts.greenBand;
+      const yTop = clamp(sy(gHi, 0), pad.t, pad.t + ph);
+      const yBot = clamp(sy(gLo, 0), pad.t, pad.t + ph);
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.10)';
+      ctx.fillRect(pad.l, yTop, pw, Math.max(0, yBot - yTop));
+    }
+
+    // 水平网格与 Y 轴刻度
+    ctx.strokeStyle = '#eef2f6'; ctx.lineWidth = 1;
+    ctx.fillStyle = '#64748b'; ctx.font = '10.5px sans-serif';
+    for (let k = 0; k <= 4; k++) {
+      const yy = pad.t + (ph * k) / 4;
+      ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(pad.l + pw, yy); ctx.stroke();
+      const v0 = yBounds[0][1] - ((yBounds[0][1] - yBounds[0][0]) * k) / 4;
+      ctx.textAlign = 'right';
+      ctx.fillText(Math.abs(v0) >= 100 ? Math.round(v0) : v0.toFixed(1), pad.l - 5, yy + 3.5);
+      if (pad.r > 20) {
+        const v1 = yBounds[1][1] - ((yBounds[1][1] - yBounds[1][0]) * k) / 4;
+        ctx.textAlign = 'left';
+        ctx.fillText(Math.abs(v1) >= 100 ? Math.round(v1) : v1.toFixed(2), pad.l + pw + 5, yy + 3.5);
+      }
+    }
+
+    // 可选警戒虚线
+    if (opts.warnLine != null) {
+      const wy = sy(opts.warnLine, 0);
+      if (wy >= pad.t && wy <= pad.t + ph) {
+        ctx.save(); ctx.setLineDash([4,4]); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(pad.l, wy); ctx.lineTo(pad.l + pw, wy); ctx.stroke(); ctx.restore();
+      }
+    }
+
+    // X 轴刻度
+    ctx.fillStyle = '#64748b'; ctx.textAlign = 'center';
+    for (let k = 0; k <= 4; k++) {
+      const xv = xMin + ((xMax - xMin) * k) / 4;
+      const lbl = opts.xFmt ? opts.xFmt(xv) : fmtDur(xv);
+      ctx.fillText(lbl, sx(xv), H - 6);
+    }
+
+    // 绘制折线
+    ctx.save();
+    ctx.beginPath(); ctx.rect(pad.l, pad.t, pw, ph); ctx.clip();
+    for (const s of validSeries) {
+      ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.8;
+      ctx.setLineDash(s.dashed ? [4,3] : []);
+      ctx.beginPath();
+      let started = false;
+      for (const [x, y] of s.pts) {
+        if (y == null || x < xMin - 2 || x > xMax + 2) { started = false; continue; }
+        const px = sx(x), py = sy(y, s.yAxis || 0);
+        if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      if (s.dots && s.pts.length <= 40) {
+        ctx.fillStyle = s.color;
+        for (const [x, y] of s.pts) {
+          if (y == null) continue;
+          ctx.beginPath(); ctx.arc(sx(x), sy(y, s.yAxis || 0), 2.8, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+
+    // 十字游标
+    if (hoverX != null && hoverX >= xMin && hoverX <= xMax) {
+      const hx = sx(hoverX);
+      ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.setLineDash([3,3]);
+      ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + ph); ctx.stroke(); ctx.restore();
+    }
+  };
+
+  draw(null);
+  if (opts.onHover) {
+    const pickX = clientX => {
+      const b = cvs.getBoundingClientRect();
+      const rel = clamp((clientX - b.left - pad.l) / pw, 0, 1);
+      const xMin = opts.xRange ? opts.xRange[0] : Math.min(...validSeries.flatMap(s => s.pts.map(p => p[0])));
+      const xMax = opts.xRange ? opts.xRange[1] : Math.max(...validSeries.flatMap(s => s.pts.map(p => p[0])));
+      return xMin + rel * (xMax - xMin);
+    };
+    const move = cx => { const xv = pickX(cx); draw(xv); opts.onHover(xv); };
+    cvs.onmousemove = e => move(e.clientX);
+    cvs.ontouchmove = e => { if (e.touches[0]) move(e.touches[0].clientX); };
+    cvs.onmouseleave = () => draw(null);
+  }
+}
+
+function sparkSvg(pts, cls, fill) {
+  if (!pts || pts.length < 2) return '';
+  const mx = Math.max(30, ...pts), w = 100, h = 28, p = 3;
+  const xy = pts.map((v,i) => [((i/(pts.length-1))*(w-4)+2).toFixed(1), (h-p-(v/mx)*(h-2*p)).toFixed(1)]);
+  const line = xy.map(a => a.join(',')).join(' ');
+  const poly = fill ? `<polygon points="2,${h-p} ${line} ${w-2},${h-p}" fill="rgba(2,132,199,.14)"/>` : '';
+  return `<svg class="${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${poly}<polyline fill="none" stroke="#0284c7" stroke-width="1.8" stroke-linecap="round" points="${line}"/></svg>`;
+}
+
+/* ==================== 渲染逻辑 ==================== */
+function renderNav() {
+  document.getElementById('brandTitle').textContent = store.carName ? `${store.carName} · ${T('brand')}` : T('brand');
+  document.getElementById('btnLang').textContent = lang === 'zh' ? 'EN' : '中文';
+  document.getElementById('footText').textContent = T('foot');
+  document.getElementById('btnAddFiles').textContent = T('add_csv');
+  document.getElementById('btnLogout').textContent = T('logout');
+  document.getElementById('btnAppBack').hidden = MODE !== 'android';
+  document.getElementById('btnAddFiles').hidden = MODE !== 'local';
+  document.getElementById('btnLogout').hidden = MODE !== 'server';
+  document.getElementById('nav').innerHTML = T('tabs').map(([k, lb]) =>
+    `<button class="nav-btn ${state.tab === k ? 'active' : ''}" data-tab="${k}">${esc(lb)}</button>`
+  ).join('');
+}
+
+function renderHome() {
+  const maint = evalMaintenance();
+  const advice = buildAdvice(maint);
+  const vitals = buildVitals();
+  const latest = state.trips[0] || null;
+  const latestProbe = state.probes[state.probes.length - 1] || null;
+  const odo = currentOdo();
+
+  let hLvl = 'ok', hTitle = T('health_ok'), hDesc = '';
+  if (!state.trips.length && !state.probes.length) {
+    hLvl = 'ok'; hTitle = T('health_empty'); hDesc = T('health_empty_sub');
+  } else {
+    const hasAlert = advice.some(a => a.level === 'alert');
+    const hasWarn = advice.some(a => a.level === 'warn' || a.level === 'info');
+    if (hasAlert) { hLvl = 'alert'; hTitle = T('health_alert'); }
+    else if (hasWarn) { hLvl = 'warn'; hTitle = T('health_warn'); }
+    const bits = advice.slice(0, 3).map(a => a.tag);
+    if (latestProbe?.voltage_v != null) bits.push(`${latestProbe.voltage_v.toFixed(2)}V`);
+    if (odo != null) bits.push(`${Math.round(odo).toLocaleString()} km`);
+    hDesc = bits.join(' · ') || T('vitals_sub');
+  }
+
+  const filtered = state.trips.filter(t => {
+    if (state.filter === 'mov') return t.moving;
+    if (state.filter === 'evt') return t.slips.length > 0 || t.accel.length > 0 || (t.knock.worst <= -3 && t.knock.events > 0);
+    return true;
+  });
+
+  const dropHtml = MODE === 'local' ? `
+    <section class="dropzone" id="dropzone">
+      <h3>${esc(T('drop_h'))}</h3>
+      <p>${esc(T('drop_p'))}</p>
+      <div class="drop-actions">
+        <button class="btn primary" id="dzFiles">${esc(T('pick_files'))}</button>
+        <button class="btn" id="dzDir">${esc(T('pick_dir'))}</button>
+        <button class="btn soft" id="dzDemo">${esc(T('load_demo'))}</button>
+        ${state.trips.length ? `<button class="btn danger" id="dzClear">${esc(T('clear_data'))}</button>` : ''}
+      </div>
+    </section>` : '';
+
+  const adviceHtml = advice.length ? `
+    <section class="card advice-card-wrap">
+      <div class="card-head">
+        <div><h2>${esc(T('advice_h'))} (${advice.length})</h2><div class="sub">${esc(T('advice_sub'))}</div></div>
+        <button class="btn sm" data-go-maint="1">${esc(T('goto_maint'))}</button>
+      </div>
+      <div class="advice-list">
+        ${advice.map(a => `
+          <div class="advice-item ${a.level}">
+            <div class="advice-head">
+              <div class="pills">
+                <span class="pill ${a.level}">${esc(a.tag)}</span>
+                <strong style="font-size:13.5px">${esc(a.title)}</strong>
+              </div>
+              ${a.tripId ? `<button class="btn sm" data-open-trip="${esc(a.tripId)}">${esc(T('see_trip'))}</button>` : ''}
+              ${a.maintId ? `<button class="btn sm soft" data-mark-done="${esc(a.maintId)}">${esc(T('mark_done'))}</button>` : ''}
+            </div>
+            <div class="advice-line"><b>${esc(T('why'))}</b>${esc(a.why)}</div>
+            <div class="advice-line"><b>${esc(T('action'))}</b>${esc(a.action)}</div>
+          </div>
+        `).join('')}
+      </div>
+    </section>` : '';
+
+  const heroHtml = latest ? `
+    <section class="hero-trip" data-open-trip="${esc(latest.id)}">
+      <div class="card-head" style="margin-bottom:6px">
+        <strong style="font-size:13px">${esc(T('latest_trip'))} · ${esc((latest.ts || latest.id).replace('T',' ').slice(0,16))}</strong>
+        <div class="pills">
+          ${latest.accel[0] ? `<span class="pill pull">${esc(latest.accel[0].band)} ${latest.accel[0].sec}s</span>` : ''}
+          ${latest.slips.length ? `<span class="pill slip">${lang==='zh'?`打滑 ${latest.slips.length}次`:`Slip ${latest.slips.length}`}</span>` : ''}
+          ${(latest.knock.worst <= -3 && latest.knock.events > 0) ? `<span class="pill warn">${lang==='zh'?`退火 ${latest.knock.worst.toFixed(1)}°`:`KR ${latest.knock.worst.toFixed(1)}°`}</span>` : ''}
+        </div>
+      </div>
+      <div class="hero-kpis">
+        <div class="kpi"><div class="kpi-label">${esc(T('dur_spd'))}</div><div class="kpi-val">${esc(fmtDur(latest.duration))}</div><div class="kpi-sub">max ${latest.peaks.speed_kmh != null ? Math.round(latest.peaks.speed_kmh) : 0} km/h</div></div>
+        <div class="kpi"><div class="kpi-label">${esc(T('peak_boost'))}</div><div class="kpi-val">${fmt(latest.peaks.boost_bar, 2)}<small>bar</small></div><div class="kpi-sub">${latest.peaks.tq_nm != null ? `${Math.round(latest.peaks.tq_nm)} Nm` : `max ${latest.peaks.rpm != null ? Math.round(latest.peaks.rpm) : '—'} rpm`}</div></div>
+        <div class="kpi"><div class="kpi-label">${esc(T('oil_cool'))}</div><div class="kpi-val">${latest.peaks.oil_c != null ? Math.round(latest.peaks.oil_c) : '—'}<small>°C</small> / ${latest.peaks.coolant_c != null ? Math.round(latest.peaks.coolant_c) : '—'}<small>°C</small></div><div class="kpi-sub">IAT ${latest.peaks.iat_c != null ? Math.round(latest.peaks.iat_c)+'°C' : '—'}</div></div>
+        <div class="kpi"><div class="kpi-label">${esc(T('batt_odo'))}</div><div class="kpi-val">${latestProbe?.voltage_v != null ? latestProbe.voltage_v.toFixed(2) : '—'}<small>V</small></div><div class="kpi-sub">${odo != null ? Math.round(odo).toLocaleString()+' km' : `${latest.n} rows`}</div></div>
+      </div>
+      ${sparkSvg(latest.spark, 'spark-hero', true)}
+    </section>` : '';
+
+  const vitalsHtml = state.trips.length || state.probes.length ? `
+    <section class="card">
+      <div class="card-head"><h2>${esc(T('vitals_h'))}</h2><span class="sub">${esc(T('vitals_sub'))}</span></div>
+      <div class="vitals-grid">
+        ${vitals.map(v => {
+          const span = Math.max(0.001, v.hi - v.lo);
+          const gL = clamp(((v.glo - v.lo)/span)*100, 0, 100);
+          const gW = clamp(((v.ghi - v.glo)/span)*100, 2, 100 - gL);
+          const dP = v.val != null ? clamp(((v.val - v.lo)/span)*100, 2, 98) : null;
+          const vStr = v.val != null ? ((v.id==='ltft' && v.val>0)?'+':'') + fmt(v.val, v.dec) : '—';
+          return `<div class="vital"><div class="vital-top"><span class="vital-name">${esc(v.name)}</span><span class="vital-val ${v.status}">${esc(vStr)}<small>${esc(v.unit)}</small></span></div><div class="gauge"><div class="gauge-ok" style="left:${gL}%;width:${gW}%"></div>${dP!=null?`<div class="gauge-dot ${v.status}" style="left:${dP}%"></div>`:''}</div><div class="gauge-scale"><span>${v.glo}${esc(v.unit)}</span><span>${v.ghi}${esc(v.unit)}</span></div></div>`;
+        }).join('')}
+      </div>
+    </section>` : '';
+
+  const listHtml = state.trips.length ? `
+    <section class="card">
+      <div class="card-head">
+        <h2>${esc(T('trips_h'))} (${state.trips.length})</h2>
+        <div class="pills">
+          ${[['all',T('f_all')],['mov',T('f_mov')],['evt',T('f_evt')]].map(([k,lb]) => `<button class="pill click ${state.filter===k?'active':''}" data-filter="${k}">${esc(lb)}</button>`).join('')}
+        </div>
+      </div>
+      <div class="trip-list">
+        ${filtered.length ? filtered.map(t => `
+          <button class="trip-row" data-open-trip="${esc(t.id)}">
+            <div><div class="trip-time">${esc((t.ts || t.id).replace('T',' ').slice(0,16))}</div><div class="trip-meta">${esc(fmtDur(t.duration))} · max ${t.peaks.speed_kmh!=null?Math.round(t.peaks.speed_kmh):0} km/h · ${t.n} pts</div></div>
+            <div class="hide-sm">${sparkSvg(t.spark, 'spark-mini', false)}</div>
+            <div class="hide-sm" style="font-size:12.5px;font-weight:700;color:var(--sub)">${t.peaks.boost_bar!=null?fmt(t.peaks.boost_bar,2)+' bar':'—'}</div>
+            <div class="pills">
+              ${t.slips.length ? `<span class="pill slip">${lang==='zh'?`打滑 ${t.slips.length}`:`Slip ${t.slips.length}`}</span>` : ''}
+              ${(t.knock.worst <= -3 && t.knock.events > 0) ? `<span class="pill warn">${t.knock.worst.toFixed(1)}°</span>` : ''}
+              ${t.accel[0] ? `<span class="pill pull">${esc(t.accel[0].band)} ${t.accel[0].sec}s</span>` : ''}
+              ${!t.slips.length && !(t.knock.worst <= -3 && t.knock.events > 0) && !t.accel.length ? `<span class="pill ok">OK</span>` : ''}
+            </div>
+          </button>
+        `).join('') : `<div class="sub">${esc(T('no_trips'))}</div>`}
+      </div>
+    </section>` : '';
+
+  document.getElementById('view').innerHTML = `
+    <section class="health-banner ${hLvl}"><div class="health-dot"></div><div><div class="health-title">${esc(hTitle)}</div><p class="health-desc">${esc(hDesc)}</p></div></section>
+    ${(!state.trips.length || MODE === 'local') ? dropHtml : ''}
+    ${adviceHtml}${heroHtml}${vitalsHtml}${listHtml}
+  `;
+  bindDropzone();
+}
+
+function renderTrip() {
+  if (!state.trips.length) {
+    document.getElementById('view').innerHTML = `<div class="card"><div class="sub">${esc(T('health_empty_sub'))}</div></div>`;
+    return;
+  }
+  const t = state.trips.find(x => x.id === state.activeTripId) || state.trips[0];
+  state.activeTripId = t.id;
+  const zh = lang === 'zh';
+  const headline = [
+    `${fmtDur(t.duration)}`,
+    t.peaks.speed_kmh != null ? `max ${Math.round(t.peaks.speed_kmh)} km/h` : null,
+    t.peaks.boost_bar != null ? `${zh?'增压':'Boost'} ${t.peaks.boost_bar.toFixed(2)} bar` : null,
+    t.slips.length ? (zh ? `真实打滑 ${t.slips.length} 次` : `${t.slips.length} slip(s)`) : null,
+    (t.knock.worst <= -3 && t.knock.events > 0) ? (zh ? `最深退点火 ${t.knock.worst.toFixed(1)}°` : `Max KR ${t.knock.worst.toFixed(1)}°`) : null,
+  ].filter(Boolean).join(' · ');
+
+  const slipCards = t.slips.length ? `<div class="slip-grid">${t.slips.map(s => `
+    <button class="slip-card" data-zoom="${Math.max(0, s.start-4)},${s.end+4}">
+      <div style="font-size:11.5px;font-weight:800;color:var(--alert-fg)">${s.espHit ? 'ESP + ' : ''}${zh?'真实打滑':'Wheel Slip'} · ${esc(s.ts || fmtDur(s.start))} (${Math.round(s.spd)} km/h)</div>
+      ${s.w ? `<div class="w-quad">${['FL','FR','RL','RR'].map((lb,i) => `<div class="w-cell"><span>${lb}</span>${s.w[i]}</div>`).join('')}</div>` : ''}
+    </button>
+  `).join('')}</div>` : '';
+
+  const hasWheels = t.availCols.includes('wl_fl_kmh');
+  document.getElementById('view').innerHTML = `
+    <div class="trip-bar">
+      <select id="tripSel">${state.trips.map(x => `<option value="${esc(x.id)}" ${x.id===t.id?'selected':''}>${esc((x.ts||x.id).replace('T',' ').slice(0,16))} (${esc(fmtDur(x.duration))})</option>`).join('')}</select>
+      <div class="pills">
+        ${state.zoomSpan ? `<button class="btn sm soft" data-zoom="reset">${esc(T('reset_zoom'))}</button>` : ''}
+        <label class="btn sm"><input id="proCb" type="checkbox" ${state.proMode?'checked':''} style="margin:0"> ${esc(T('pro_mode'))}</label>
+      </div>
+    </div>
+    <section class="headline-box">
+      <div class="headline-text">${esc(headline)}</div>
+      <div class="pills">
+        ${t.accel.map(a => `<button class="pill pull click" data-zoom="${Math.max(0,a.start-2)},${a.end+2}">${esc(a.band)} ${a.sec}s</button>`).join('')}
+        ${(t.knock.worst <= -3 && t.knock.at != null) ? `<button class="pill warn click" data-zoom="${Math.max(0,t.knock.at-5)},${t.knock.at+5}">${zh?'定位最深退火':'Jump to Knock'} (${t.knock.worst.toFixed(1)}°)</button>` : ''}
+      </div>
+      ${slipCards}
+    </section>
+    <div class="hud-bar" id="hudBar"><span class="sub">${zh?'滑动或悬停下方曲线查看任意时刻精确读数':'Hover or drag across any chart to inspect values'}</span></div>
+    <section class="card"><div class="card-head"><h2>${esc(T('c1_h'))}</h2></div><div class="chart-legend"><span class="lg-item"><i class="lg-sw" style="background:#0284c7"></i>RPM</span><span class="lg-item"><i class="lg-sw" style="background:#ea580c"></i>Boost (bar)</span></div><div class="chart-wrap"><canvas id="c1"></canvas></div></section>
+    <section class="card"><div class="card-head"><h2>${esc(T('c2_h'))}</h2></div><div class="chart-legend"><span class="lg-item"><i class="lg-sw" style="background:#ea580c"></i>Oil °C</span><span class="lg-item"><i class="lg-sw" style="background:#0284c7"></i>Coolant °C</span><span class="lg-item"><i class="lg-sw" style="background:#0d9488"></i>IAT °C</span></div><div class="chart-wrap"><canvas id="c2"></canvas></div></section>
+    <section class="card"><div class="card-head"><h2>${esc(T('c3_h'))}</h2></div><div class="chart-legend"><span class="lg-item"><i class="lg-sw" style="background:#7c3aed"></i>Timing °</span><span class="lg-item"><i class="lg-sw" style="background:#dc2626"></i>Knock °</span><span class="lg-item"><i class="lg-sw" style="background:#0d9488"></i>Lambda λ</span></div><div class="chart-wrap"><canvas id="c3"></canvas></div></section>
+    ${state.proMode ? `
+      ${hasWheels ? `<section class="card"><div class="card-head"><h2>${esc(T('c_wheel'))}</h2></div><div class="chart-wrap"><canvas id="cW"></canvas></div></section>` : ''}
+      <section class="card">
+        <div class="card-head"><h2>${esc(T('c_custom'))}</h2></div>
+        <div class="pills" style="margin-bottom:10px">${t.availCols.map(k => `<button class="pill click ${state.proPicked.includes(k)?'active':''}" data-pick="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+        <div class="chart-wrap"><canvas id="cCustom"></canvas></div>
+      </section>
+    ` : ''}
+  `;
+
+  const pts = k => t.rows.filter(r => r[k] != null).map(r => [r.t, r[k]]);
+  const krMinPts = t.rows.map(r => {
+    const ks = ['kr1','kr2','kr3','kr4','kr5','kr6'].map(k => r[k]).filter(v => v != null);
+    return ks.length ? [r.t, Math.min(...ks)] : null;
+  }).filter(Boolean);
+
+  const updateHud = xVal => {
+    let best = t.rows[0], bestD = Infinity;
+    for (const r of t.rows) { const d = Math.abs(r.t - xVal); if (d < bestD) { bestD = d; best = r; } }
+    const hud = document.getElementById('hudBar');
+    if (!hud || !best) return;
+    hud.innerHTML = [
+      ['t', fmtDur(best.t)],
+      ['km/h', best.speed_kmh != null ? Math.round(best.speed_kmh) : '—'],
+      ['RPM', best.rpm != null ? Math.round(best.rpm) : '—'],
+      ['bar', best.boost_bar != null ? best.boost_bar.toFixed(2) : '—'],
+      ['Oil', best.oil_c != null ? best.oil_c.toFixed(1)+'°' : '—'],
+      ['Cool', best.coolant_c != null ? best.coolant_c.toFixed(1)+'°' : '—'],
+      ['Ign', best.timing_deg != null ? best.timing_deg.toFixed(1)+'°' : '—'],
+      ['λ', best.lambda1 != null ? best.lambda1.toFixed(2) : '—'],
+    ].map(([k,v]) => `<div class="hud-cell"><span>${k}</span><b>${esc(v)}</b></div>`).join('');
+  };
+
+  const common = { xRange: state.zoomSpan, onHover: updateHud };
+  drawCanvasChart('c1', [
+    { pts: pts('rpm'), color: '#0284c7', yAxis: 0 },
+    { pts: pts('boost_bar'), color: '#ea580c', yAxis: 1 },
+  ], common);
+  drawCanvasChart('c2', [
+    { pts: pts('oil_c'), color: '#ea580c' },
+    { pts: pts('coolant_c'), color: '#0284c7' },
+    { pts: pts('iat_c'), color: '#0d9488' },
+  ], common);
+  drawCanvasChart('c3', [
+    { pts: pts('timing_deg'), color: '#7c3aed', yAxis: 0 },
+    { pts: krMinPts, color: '#dc2626', yAxis: 0 },
+    { pts: pts('lambda1'), color: '#0d9488', yAxis: 1 },
+  ], common);
+
+  if (state.proMode) {
+    if (hasWheels) {
+      drawCanvasChart('cW', [
+        { pts: pts('wl_fl_kmh'), color: '#0284c7', yAxis: 0 },
+        { pts: pts('wl_fr_kmh'), color: '#0d9488', yAxis: 0 },
+        { pts: pts('wl_rl_kmh'), color: '#ea580c', yAxis: 0 },
+        { pts: pts('wl_rr_kmh'), color: '#7c3aed', yAxis: 0 },
+        { pts: pts('tq_limit_nm'), color: '#dc2626', yAxis: 1, dashed: true },
+      ], common);
+    }
+    const pal = ['#0284c7','#ea580c','#0d9488','#7c3aed','#dc2626','#2563eb'];
+    drawCanvasChart('cCustom', state.proPicked.map((k,i) => ({ pts: pts(k), color: pal[i % pal.length] })), common);
+  }
+}
+
+function renderTrend() {
+  const maint = evalMaintenance();
+  const odo = currentOdo();
+  const tripsAsc = [...state.trips].reverse();
+  const idxFmt = arr => x => {
+    const it = arr[clamp(Math.round(x), 0, arr.length - 1)];
+    return it ? (it.ts || it.id || '').slice(5, 10) || `#${Math.round(x)+1}` : '';
+  };
+
+  document.getElementById('view').innerHTML = `
+    <div class="grid-2">
+      <section class="card"><div class="card-head"><h2>${esc(T('t1_h'))}</h2></div><div class="chart-wrap"><canvas id="t1"></canvas></div></section>
+      <section class="card"><div class="card-head"><h2>${esc(T('t2_h'))}</h2></div><div class="chart-wrap"><canvas id="t2"></canvas></div></section>
+      <section class="card"><div class="card-head"><h2>${esc(T('t3_h'))}</h2></div><div class="chart-wrap"><canvas id="t3"></canvas></div></section>
+      <section class="card"><div class="card-head"><h2>${esc(T('t4_h'))}</h2></div><div class="chart-wrap"><canvas id="t4"></canvas></div></section>
+    </div>
+
+    <section class="card" id="maintSec">
+      <div class="card-head"><div><h2>${esc(T('maint_h'))}</h2><div class="sub">${esc(T('maint_sub'))}</div></div></div>
+      <form id="carForm" class="car-bar">
+        <input name="carName" maxlength="40" value="${esc(store.carName || '')}" placeholder="${esc(T('car_name_ph'))}">
+        <input name="manualOdo" type="number" min="0" max="999999" value="${esc(odo != null ? Math.round(odo) : '')}" placeholder="${esc(T('car_odo_ph'))}">
+        <button class="btn sm primary" type="submit">${esc(T('save_car'))}</button>
+      </form>
+      <div class="maint-list">
+        ${maint.map(m => {
+          const stCls = m.status === 'due' ? 'alert' : (m.status === 'soon' ? 'warn' : (m.status === 'ok' ? 'ok' : ''));
+          const stTxt = T('st_' + m.status);
+          const ed = state.editingMaintId === m.id;
+          return `
+            <div class="maint-item ${m.status}">
+              <div class="maint-top">
+                <div><strong>${esc(m.title)}</strong> <span class="sub">${esc(m.tag)}</span></div>
+                <span class="pill ${stCls}">${esc(stTxt)}${m.status!=='unset'?' · '+esc(m.remainText):''}</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill ${m.status}" style="width:${clamp(m.pct,0,100)}%"></div></div>
+              <div class="maint-foot">
+                <span class="sub">${m.lastDate ? `${esc(m.lastDate)} · ${Number(m.lastKm||0).toLocaleString()} km${m.note?' · '+esc(m.note):''}` : esc(m.action)}</span>
+                <div class="pills">
+                  <button class="btn sm soft" data-mark-done="${esc(m.id)}">${esc(T('btn_just_done'))}</button>
+                  <button class="btn sm" data-edit-maint="${esc(m.id)}">${esc(ed ? T('btn_cancel') : T('btn_edit'))}</button>
+                </div>
+              </div>
+              ${ed ? `
+                <form class="inline-form" data-maint-form="${esc(m.id)}">
+                  <label>Date<input type="date" name="lastDate" value="${esc(m.lastDate || todayIso())}" required></label>
+                  <label>Odometer (km)<input type="number" name="lastKm" min="0" max="999999" value="${esc(m.lastKm ?? Math.round(odo || 0))}" required></label>
+                  <label style="flex:1;min-width:150px">Note<input type="text" name="note" maxlength="60" value="${esc(m.note || '')}"></label>
+                  <button class="btn sm primary" type="submit">${esc(T('btn_save'))}</button>
+                </form>` : ''}
+            </div>`;
+        }).join('')}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div><h2>${esc(T('notes_h'))}</h2><div class="sub">${esc(T('notes_sub'))}</div></div></div>
+      <form id="noteForm" class="inline-form" style="margin-top:0;padding-top:0;border-top:none;margin-bottom:12px">
+        <input type="date" name="date" value="${todayIso()}" required>
+        <select name="cat"><option value="fuel">${esc(T('cat_fuel'))}</option><option value="svc">${esc(T('cat_svc'))}</option></select>
+        <input type="text" name="note" maxlength="80" placeholder="${esc(T('note_ph'))}" style="flex:1;min-width:180px" required>
+        <button class="btn primary sm" type="submit">${esc(T('add_note'))}</button>
+      </form>
+      <div class="maint-list">
+        ${store.notes.length ? store.notes.map((n, idx) => `
+          <div class="event-item">
+            <div><span class="pill ${n.cat==='fuel'?'pull':'ok'}">${esc(n.cat==='fuel'?T('cat_fuel'):T('cat_svc'))}</span> <strong style="margin:0 6px">${esc(n.date)}</strong><span>${esc(n.note)}</span></div>
+            <button class="btn sm danger" data-del-note="${idx}">${esc(T('btn_del'))}</button>
+          </div>`).join('') : `<div class="sub">—</div>`}
+      </div>
+    </section>
+  `;
+
+  const vp = state.probes.filter(p => p.voltage_v != null);
+  drawCanvasChart('t1', [{ pts: vp.map((p,i) => [i, p.voltage_v]), color: '#0284c7', dots: true }], { yMin:[11.4], yMax:[14.8], warnLine: 12.0, xFmt: idxFmt(vp) });
+  drawCanvasChart('t2', [{ pts: tripsAsc.map((t,i) => [i, t.ltft]).filter(([,y])=>y!=null), color: '#0d9488', dots: true }], { yMin:[-8], yMax:[8], greenBand: [-5, 5], xFmt: idxFmt(tripsAsc) });
+  drawCanvasChart('t3', [
+    { pts: tripsAsc.map((t,i) => [i, t.peaks.oil_c]).filter(([,y])=>y!=null), color: '#ea580c', dots: true },
+    { pts: tripsAsc.map((t,i) => [i, t.peaks.coolant_c]).filter(([,y])=>y!=null), color: '#0284c7', dots: true },
+    { pts: tripsAsc.map((t,i) => [i, t.peaks.iat_c]).filter(([,y])=>y!=null), color: '#0d9488', dots: true },
+  ], { xFmt: idxFmt(tripsAsc) });
+  drawCanvasChart('t4', [
+    { pts: tripsAsc.map((t,i) => [i, t.peaks.boost_bar]).filter(([,y])=>y!=null), color: '#0284c7', yAxis: 0, dots: true },
+    { pts: tripsAsc.map((t,i) => [i, t.knock.worst < 0 ? t.knock.worst : 0]), color: '#dc2626', yAxis: 1, dots: true },
+  ], { xFmt: idxFmt(tripsAsc) });
+
+  document.getElementById('carForm').onsubmit = e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    store.carName = String(fd.get('carName') || '').trim().slice(0, 40);
+    const mo = num(fd.get('manualOdo'));
+    store.manualOdo = mo != null ? Math.round(mo) : null;
+    saveStore(store); showToast('OK'); render();
+  };
+  document.getElementById('noteForm').onsubmit = e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    store.notes.unshift({ date: String(fd.get('date') || todayIso()), cat: String(fd.get('cat') || 'fuel'), note: String(fd.get('note') || '').trim().slice(0, 80) });
+    saveStore(store); render();
+  };
+  document.querySelectorAll('[data-maint-form]').forEach(f => {
+    f.onsubmit = e => {
+      e.preventDefault();
+      const fd = new FormData(f);
+      store.maint[f.dataset.maintForm] = {
+        lastDate: String(fd.get('lastDate') || todayIso()),
+        lastKm: Math.round(num(fd.get('lastKm')) || 0),
+        note: String(fd.get('note') || '').trim().slice(0, 60),
+      };
+      state.editingMaintId = null;
+      saveStore(store); showToast('OK'); render();
+    };
+  });
+}
+
+function render() {
+  renderNav();
+  if (state.tab === 'home') renderHome();
+  else if (state.tab === 'trip') renderTrip();
+  else renderTrend();
+}
+
+/* ==================== 数据加载：本地拖入 / Android 原生 / 私有云 / 示例 ==================== */
+function ingestFiles(fileList) {
+  const files = Array.from(fileList || []);
+  let loaded = 0;
+  Promise.all(files.map(f => f.text().then(txt => {
+    if (/\.csv$/i.test(f.name)) {
+      const t = parseCsvText(f.name, txt);
+      if (t) { state.trips = state.trips.filter(x => x.id !== t.id); state.trips.push(t); loaded++; }
+    } else if (/\.json$/i.test(f.name)) {
+      const p = parseProbeText(f.name, txt);
+      if (p) { state.probes = state.probes.filter(x => x.name !== p.name); state.probes.push(p); loaded++; }
+    }
+  }))).then(() => {
+    state.trips.sort((a,b) => (b.ts || b.id).localeCompare(a.ts || a.id));
+    state.probes.sort((a,b) => (a.ts || a.name).localeCompare(b.ts || b.name));
+    if (loaded) showToast(lang==='zh' ? `已离线加载 ${loaded} 个文件` : `Loaded ${loaded} file(s) locally`);
+    render();
+  });
+}
+
+function loadDemoData() {
+  const lines = ['t_sec,timestamp,rpm,speed_kmh,boost_bar,timing_deg,iat_c,coolant_c,oil_c,lambda1,throttle_pct,pedal_pct,ltft_b1,kr1,kr2,kr3,kr4'];
+  for (let i = 0; i < 80; i++) {
+    const t = (i * 0.5).toFixed(1);
+    const pull = i >= 20 && i <= 45;
+    const rpm = pull ? Math.round(1600 + (i - 20) * 165) : Math.round(900 + Math.sin(i * 0.2) * 200);
+    const spd = pull ? Math.min(132, Math.round(18 + (i - 20) * 4.6)) : Math.round(25 + Math.sin(i * 0.15) * 10);
+    const bst = pull ? (0.25 + 0.85 * Math.sin(((i - 20) / 25) * Math.PI)).toFixed(2) : (-0.55).toFixed(2);
+    const ign = (pull ? 11.5 - (i === 34 ? 4.5 : 0) : 8.5).toFixed(1);
+    const kr = (i === 34 || i === 35) ? -3.75 : 0;
+    const sec = String(Math.floor(i/2) % 60).padStart(2,'0');
+    const min = String(Math.floor(i/120)).padStart(2,'0');
+    lines.push(`${t},2026-01-15T09:${min}:${sec}.000,${rpm},${spd},${bst},${ign},${(28+i*0.18).toFixed(1)},90.0,${(88+i*0.12).toFixed(1)},${pull?0.86:1.00},${pull?88:16},${pull?92:18},-1.56,${kr},${kr},0,0`);
+  }
+  const trip = parseCsvText('demo_sample_trip.csv', lines.join('\n'));
+  const probe = parseProbeText('demo_probe.json', JSON.stringify({ ts:'2026-01-15T09:00:00', voltage:'12.6V', engine_7E0:{ odometer_km:38500, gpf_ash_pct:4.2 }, obd_03_raw:'NO DATA' }));
+  state.trips = [trip];
+  state.probes = [probe];
+  state.activeTripId = trip.id;
+  showToast(lang==='zh' ? '已加载合成示例行程（不含真实车数据）' : 'Synthetic demo trip loaded');
+  render();
+}
+
+function loadFromAndroid() {
+  try {
+    const info = JSON.parse(window.AndroidOBD.listFiles());
+    const trips = (info.trips || []).slice(0, 30);
+    const probes = (info.probes || []).slice(0, 30);
+    state.trips = [];
+    state.probes = [];
+    for (const fn of trips) {
+      const txt = window.AndroidOBD.readTrip(fn);
+      if (txt) { const t = parseCsvText(fn, txt); if (t) state.trips.push(t); }
+    }
+    for (const fn of probes) {
+      const txt = window.AndroidOBD.readProbe(fn);
+      if (txt) { const p = parseProbeText(fn, txt); if (p) state.probes.push(p); }
+    }
+    state.trips.sort((a,b) => (b.ts || b.id).localeCompare(a.ts || a.id));
+    state.probes.sort((a,b) => (a.ts || a.name).localeCompare(b.ts || b.name));
+  } catch(e) {
+    showToast('Read error: ' + e.message);
+  }
+  render();
+}
+
+async function serverFetch(path) {
+  const tk = localStorage.getItem(TOKEN_KEY) || '';
+  const r = await fetch(API_BASE + path, { headers: { 'X-OBD-Token': tk } });
+  if (r.status === 404 || r.status === 401) throw new Error('auth');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r;
+}
+
+async function loadFromServer() {
+  try {
+    const list = await (await serverFetch('files')).json();
+    const trips = (list.trips || []).slice(0, 25);
+    const probes = (list.probes || []).slice(0, 25);
+    state.trips = [];
+    state.probes = [];
+    await Promise.all([
+      ...trips.map(fn => serverFetch('trip/' + encodeURIComponent(fn)).then(r => r.text()).then(txt => { const t = parseCsvText(fn, txt); if (t) state.trips.push(t); }).catch(()=>{})),
+      ...probes.map(fn => serverFetch('probe/' + encodeURIComponent(fn)).then(r => r.text()).then(txt => { const p = parseProbeText(fn, txt); if (p) state.probes.push(p); }).catch(()=>{})),
+    ]);
+    state.trips.sort((a,b) => (b.ts || b.id).localeCompare(a.ts || a.id));
+    state.probes.sort((a,b) => (a.ts || a.name).localeCompare(b.ts || b.name));
+    document.getElementById('loginBox').hidden = true;
+    document.getElementById('app').hidden = false;
+    render();
+  } catch(e) {
+    document.getElementById('app').hidden = true;
+    document.getElementById('loginBox').hidden = false;
+    document.getElementById('loginErr').textContent = e.message === 'auth' ? 'Token 无效或未登录' : e.message;
+  }
+}
+
+function bindDropzone() {
+  const dz = document.getElementById('dropzone');
+  if (!dz) return;
+  dz.ondragover = e => { e.preventDefault(); dz.classList.add('drag'); };
+  dz.ondragleave = () => dz.classList.remove('drag');
+  dz.ondrop = e => { e.preventDefault(); dz.classList.remove('drag'); ingestFiles(e.dataTransfer.files); };
+  const fBtn = document.getElementById('dzFiles');
+  const dBtn = document.getElementById('dzDir');
+  const mBtn = document.getElementById('dzDemo');
+  const cBtn = document.getElementById('dzClear');
+  if (fBtn) fBtn.onclick = () => document.getElementById('filePick').click();
+  if (dBtn) dBtn.onclick = () => document.getElementById('dirPick').click();
+  if (mBtn) mBtn.onclick = loadDemoData;
+  if (cBtn) cBtn.onclick = () => { state.trips = []; state.probes = []; state.activeTripId = null; render(); };
+}
+
+/* ==================== 全局事件代理 ==================== */
+document.getElementById('filePick').onchange = e => { ingestFiles(e.target.files); e.target.value = ''; };
+document.getElementById('dirPick').onchange = e => { ingestFiles(e.target.files); e.target.value = ''; };
+document.getElementById('btnAddFiles').onclick = () => document.getElementById('filePick').click();
+document.getElementById('btnLang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; render(); };
+document.getElementById('btnAppBack').onclick = () => { try { window.AndroidOBD.close(); } catch(_) {} };
+document.getElementById('btnLogout').onclick = () => { localStorage.removeItem(TOKEN_KEY); document.getElementById('app').hidden = true; document.getElementById('loginBox').hidden = false; };
+document.getElementById('loginForm').onsubmit = e => {
+  e.preventDefault();
+  localStorage.setItem(TOKEN_KEY, document.getElementById('tokenInput').value.trim());
+  document.getElementById('tokenInput').value = '';
+  loadFromServer();
+};
+
+document.addEventListener('click', e => {
+  const nb = e.target.closest('[data-tab]');
+  if (nb) { state.tab = nb.dataset.tab; state.zoomSpan = null; render(); return; }
+  const fl = e.target.closest('[data-filter]');
+  if (fl) { state.filter = fl.dataset.filter; renderHome(); return; }
+  const ot = e.target.closest('[data-open-trip]');
+  if (ot) { state.activeTripId = ot.dataset.openTrip; state.zoomSpan = null; state.tab = 'trip'; render(); window.scrollTo(0, 0); return; }
+  const zm = e.target.closest('[data-zoom]');
+  if (zm) { state.zoomSpan = zm.dataset.zoom === 'reset' ? null : zm.dataset.zoom.split(',').map(Number); renderTrip(); return; }
+  const pk = e.target.closest('[data-pick]');
+  if (pk) {
+    const k = pk.dataset.pick;
+    state.proPicked = state.proPicked.includes(k) ? state.proPicked.filter(x => x !== k) : [...state.proPicked, k];
+    renderTrip(); return;
+  }
+  if (e.target.closest('[data-go-maint]')) {
+    state.tab = 'trend'; render();
+    document.getElementById('maintSec')?.scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+  const md = e.target.closest('[data-mark-done]');
+  if (md) {
+    const id = md.dataset.markDone;
+    const odo = Math.round(currentOdo() || 0);
+    store.maint[id] = { lastDate: todayIso(), lastKm: odo, note: lang==='zh'?'已更新':'Updated' };
+    const sp = DEFAULT_MAINT.find(x => x.id === id);
+    if (sp) store.notes.unshift({ date: todayIso(), cat: 'svc', note: `${lang==='zh'?sp.zh:sp.en} (${odo.toLocaleString()} km)` });
+    saveStore(store);
+    showToast(lang==='zh' ? '已记录并重算倒计时' : 'Maintenance updated');
+    render(); return;
+  }
+  const em = e.target.closest('[data-edit-maint]');
+  if (em) { state.editingMaintId = state.editingMaintId === em.dataset.editMaint ? null : em.dataset.editMaint; renderTrend(); return; }
+  const dn = e.target.closest('[data-del-note]');
+  if (dn) { store.notes.splice(Number(dn.dataset.delNote), 1); saveStore(store); renderTrend(); return; }
+});
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'tripSel') { state.activeTripId = e.target.value; state.zoomSpan = null; renderTrip(); }
+  else if (e.target.id === 'proCb') { state.proMode = e.target.checked; renderTrip(); }
+});
+window.addEventListener('resize', () => { if (state.tab !== 'home') render(); });
+
+/* ==================== 启动入口 ==================== */
+if (MODE === 'android') {
+  document.getElementById('app').hidden = false;
+  loadFromAndroid();
+} else if (MODE === 'server') {
+  if (localStorage.getItem(TOKEN_KEY)) loadFromServer();
+  else { document.getElementById('loginBox').hidden = false; }
+} else {
+  document.getElementById('app').hidden = false;
+  render();
+}
+})();
+</script>
+</body>
+</html>

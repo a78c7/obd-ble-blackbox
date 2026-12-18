@@ -57,8 +57,11 @@ def convert_obdb_signalset(data: Dict[str, Any], max_channels: int = 32) -> List
                 continue
             bit_len = int(fmt.get("len", 8))
             bit_off = int(fmt.get("bix", 0))
-            # 仅导入标准字节对齐的 1/2/4 字节数值信号，保证轻量 Android 解码器 100% 精确还原
-            if bit_len not in (8, 16, 32) or (bit_off % 8) != 0:
+            endian = str(fmt.get("endian") or "").strip().lower()
+            is_le = bool(fmt.get("le")) or endian in ("le", "little", "little_endian")
+            byte_off = bit_off // 8
+            # 仅导入标准大端、字节对齐的 1/2/4 字节且偏移 <= 64 字节的数值信号，与 Android 解码器严格一致
+            if is_le or bit_len not in (8, 16, 32) or (bit_off % 8) != 0 or byte_off < 0 or byte_off > 64:
                 continue
 
             cid = _safe_channel_id(sig.get("id") or sig.get("name") or f"uds_{did}")

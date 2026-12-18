@@ -21,9 +21,10 @@
 ## Key Highlights
 
 - **True Zero-Drain Hardware Wake**: Once you leave the car and finish saving/syncing, the foreground service and notification **exit completely** (0 lingering processes, 0 notifications). Only your bound adapter's MAC filter stays offloaded to the Bluetooth controller via `BluetoothLeScanner + PendingIntent`, waking automatically within **3–5 seconds** when you enter the car — with zero dependency on car head-unit Bluetooth.
-- **Pure Local Mode Out-of-the-Box + Optional Zero-Dependency Cloud**:
-  - **No server required**: Pure Local Mode works immediately — trips are recorded as standard CSV files and can be exported/shared in one tap from the home screen without storage permissions.
-  - **Optional private cloud**: Toggle Cloud Sync in Settings, enter your own HTTPS endpoint and token, and enjoy automatic post-trip uploads, offline underground-garage recovery via `JobScheduler`, and dynamic UDS `0x22` channel expansion via `channels.json`.
+- **Pure Local Mode + Built-in Offline Dashboard + Optional Zero-Dependency Cloud**:
+  - **Instant Phone Viewing**: A self-contained bilingual offline dashboard ([viewer/index.html](./viewer/index.html)) is bundled right inside the ~104 KB APK — tap **Trip Dashboard (Offline)** after any drive to inspect interactive charts, plain-language health advice (knock retard, battery, LTFT, temps, GPF, Ackermann-filtered wheel slip), and local maintenance countdowns with zero standby drain.
+  - **Desktop Drag-and-Drop**: Export any CSV via system share and drag it straight into `viewer/index.html` in any browser (100% client-side, zero uploads, includes a synthetic demo trip button).
+  - **Optional Private Cloud**: Toggle Cloud Sync in Settings for automatic uploads, `JobScheduler` offline retry, dynamic `channels.json` UDS expansion, and built-in `/ui` access (all `/api/ui/*` data endpoints strictly require `X-OBD-Token` and return empty `404` otherwise).
 - **Modern Euro-6 / China-6b Extended PIDs + Classic OBD-II**:
   - Full ISO-TP single/multi-frame decoding for `0x34` (wideband current Lambda), `0x3C`/`0x78` (catalyst/EGT), `0x62+0x63` (torque Nm), `0x68` (extended IAT), `0x6D` (multi-frame fuel rail pressure control), `0x70` (target + actual boost pressure), `0x77` (charge air cooler temp CACT), and `0x87` (high-res MAP).
   - Automatically skips UDS NRC `7F xx 78` (Response Pending) frames and never appends frame-truncating suffixes to multi-frame extended PIDs (`>= 0x60`).
@@ -75,7 +76,7 @@ flowchart LR
 
 1. Download and install the signed APK from [GitHub Releases](https://github.com/a78c7/obd-ble-blackbox/releases/latest) (or build locally in 2 seconds), then grant Nearby Bluetooth & Notification permissions.
 2. Plug your OBD adapter into the vehicle, turn ignition ON, open **Settings & Device (设置与设备) → Scan & Bind BLE OBD Adapter (扫描并绑定 BLE OBD 盒子)**, pick your adapter, and tap **Save (保存配置并应用)**.
-3. Drive normally — the app wakes, logs CSV automatically, and disconnects cleanly after engine-off so both phone and OBD adapter sleep. Tap **Export Local Trips (本地行程导出)** on the main screen to share any CSV or ECU probe JSON to your laptop, then run:
+3. Drive normally — the app wakes, logs CSV automatically, and disconnects cleanly after engine-off so both phone and OBD adapter sleep. Tap **Trip Dashboard (Offline)** right inside the app for instant charts & advice, or tap **Export Local Trips** and drag your CSV into [`viewer/index.html`](./viewer/index.html) on desktop (or use the CLI tools below):
 
 ```bash
 # Zero-dependency English health summary (use --lang zh for Chinese)

@@ -97,13 +97,19 @@ public final class ObdProtocolTest {
         ObdProtocol.UdsChannel chOil = new ObdProtocol.UdsChannel("oil_c", "F45C", 1.0, -40.0, false);
         assertNear(90.0, ObdProtocol.decodeUdsDid(chOil, p4), 0.01, "跳过裸 Pending 后机油温 90C");
 
-        // 5) 29-bit 扩展 CAN ID (18DAF110) 兼容测试
+        // 5) 29-bit 扩展 CAN ID (18DAF110 与非 18 前缀如 14DAF110) 兼容测试
         int[] p29 = ObdProtocol.parseIsoTp("18DAF110 04 41 0C 0F A0\r\n", "");
         assertNear(1000.0, ObdProtocol.decodeStdPid(0x0C, p29), 0.01, "29-bit CAN RPM 1000");
+        int[] p29Alt = ObdProtocol.parseIsoTp("14DAF110 04 41 0C 0F A0\r\n", "14DAF110");
+        assertNear(1000.0, ObdProtocol.decodeStdPid(0x0C, p29Alt), 0.01, "非 18 前缀 29-bit CAN 兼容");
 
         // 6) 多 ECU 混合 NO DATA 噪声行不应误丢有效 7E8 帧
         int[] mixedNoise = ObdProtocol.parseIsoTp("NO DATA\r\n7E8 04 41 0C 0A F0\r\n", "7E8");
         assertNear(700.0, ObdProtocol.decodeStdPid(0x0C, mixedNoise), 0.01, "混合噪声行仍保留有效帧");
+
+        // 7) 丢失尾帧的残缺 ISO-TP 多帧（声明 14 字节但仅收到 6 字节）必须安全丢弃防误解码
+        int[] truncated = ObdProtocol.parseIsoTp("7E8 10 0E 62 F1 87 30 34 45\r\n", "7E8");
+        assertEquals(0, truncated.length, "残缺丢尾帧多帧必须被拒绝");
     }
 
     private static void testChina6ExtendedPids() {

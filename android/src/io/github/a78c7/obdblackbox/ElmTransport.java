@@ -180,10 +180,14 @@ public interface ElmTransport {
         private boolean writeWithResponse = false;
         private volatile boolean connected = false;
         private volatile boolean ready = false;
+        private volatile boolean discoveryStarted = false;
+        private volatile int writeChunkSize = 20;
+        private volatile boolean needsRxDrain = false;
 
         private final Object rxLock = new Object();
         private final StringBuilder rxBuf = new StringBuilder();
         private volatile CountDownLatch rxLatch = null;
+        private volatile CountDownLatch writeLatch = null;
         private final CountDownLatch readyLatch = new CountDownLatch(1);
 
         private BleTransport(String name) {
@@ -289,17 +293,58 @@ public interface ElmTransport {
             String n = safeName(dev) + " (BLE)";
             BleTransport t = new BleTransport(n);
             BluetoothGattCallback cb = new BluetoothGattCallback() {
+                private void startDiscoveryOnce(BluetoothGatt g) {
+                    if (!t.discoveryStarted) {
+                        t.discoveryStarted = true;
+                        g.discoverServices();
+                    }
+                }
+
                 @Override
                 public void onConnectionStateChange(BluetoothGatt g, int status, int newState) {
                     if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                         t.connected = true;
-                        g.discoverServices();
+                        // 优先协商更大 MTU（提升多 PID 批查与多帧 ISO-TP 吞吐），若底层不支持则立刻回退默认 20B
+                        boolean mtuRequested = false;
+                        try {
+                            mtuRequested = g.requestMtu(247);
+                        } catch (Exception ignored) {
+                        }
+                        if (!mtuRequested) {
+                            startDiscoveryOnce(g);
+                        } else {
+                            // 兜底：若极少数设备忽略 MTU 请求不触发回调，800ms 后自动发起服务发现
+                            new Thread(() -> {
+                                try {
+                                    Thread.sleep(800);
+                                } catch (InterruptedException ignored) {
+                                }
+                                if (t.connected && !t.discoveryStarted) {
+                                    startDiscoveryOnce(g);
+                                }
+                            }, "BleMtuFallback").start();
+                        }
                     } else {
                         t.connected = false;
                         t.ready = false;
                         t.readyLatch.countDown();
                         if (t.rxLatch != null) t.rxLatch.countDown();
+                        if (t.writeLatch != null) t.writeLatch.countDown();
                     }
+                }
+
+                @Override
+                public void onMtuChanged(BluetoothGatt g, int mtu, int status) {
+                    if (status == BluetoothGatt.GATT_SUCCESS && mtu > 23) {
+                        t.writeChunkSize = Math.max(20, Math.min(mtu - 3, 244));
+                    }
+                    startDiscoveryOnce(g);
+                }
+
+                @Override
+                public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
+                    CountDownLatch wl = t.writeLatch;
+                    if (wl != null) wl.countDown();
                 }
 
                 @Override
@@ -413,6 +458,11 @@ public interface ElmTransport {
             if (!connected || gatt == null || writeChar == null) {
                 throw new IllegalStateException("BLE disconnected");
             }
+            // 若上一条命令因超时未等到 '>'，短暂排空晚到残留字节，防止串包错配到当前命令
+            if (needsRxDrain) {
+                needsRxDrain = false;
+                drainLateResponse(120);
+            }
             CountDownLatch latch = new CountDownLatch(1);
             synchronized (rxLock) {
                 rxBuf.setLength(0);
@@ -422,17 +472,60 @@ public interface ElmTransport {
             int writeType = writeWithResponse
                     ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                     : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
-            for (int off = 0; off < payload.length; off += 20) {
-                int len = Math.min(20, payload.length - off);
+            int step = Math.max(20, writeChunkSize);
+            for (int off = 0; off < payload.length; off += step) {
+                int len = Math.min(step, payload.length - off);
                 byte[] chunk = new byte[len];
                 System.arraycopy(payload, off, chunk, 0, len);
+                boolean hasMore = (off + step < payload.length);
+                CountDownLatch wl = (writeWithResponse && hasMore) ? new CountDownLatch(1) : null;
+                writeLatch = wl;
                 writeCharacteristicCompat(gatt, writeChar, chunk, writeType);
-                if (off + 20 < payload.length) Thread.sleep(15);
+                if (wl != null) {
+                    wl.await(300, TimeUnit.MILLISECONDS);
+                    writeLatch = null;
+                } else if (hasMore) {
+                    Thread.sleep(15);
+                }
             }
-            latch.await(timeoutMs, TimeUnit.MILLISECONDS);
+            boolean gotPrompt = latch.await(timeoutMs, TimeUnit.MILLISECONDS);
             synchronized (rxLock) {
                 rxLatch = null;
+                if (!gotPrompt) {
+                    needsRxDrain = true;
+                }
                 return rxBuf.toString().replace(">", "").trim();
+            }
+        }
+
+        private void drainLateResponse(long maxWaitMs) {
+            long deadline = System.currentTimeMillis() + maxWaitMs;
+            int prevLen = -1;
+            long stableSince = System.currentTimeMillis();
+            while (connected && System.currentTimeMillis() < deadline) {
+                synchronized (rxLock) {
+                    if (rxBuf.indexOf(">") >= 0) {
+                        rxBuf.setLength(0);
+                        return;
+                    }
+                    int curLen = rxBuf.length();
+                    if (curLen != prevLen) {
+                        prevLen = curLen;
+                        stableSince = System.currentTimeMillis();
+                    } else if (System.currentTimeMillis() - stableSince >= 35) {
+                        rxBuf.setLength(0);
+                        return;
+                    }
+                }
+                try {
+                    Thread.sleep(15);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            synchronized (rxLock) {
+                rxBuf.setLength(0);
             }
         }
 
@@ -470,11 +563,15 @@ public interface ElmTransport {
 
         @Override
         public void close() {
+            boolean wasConnected = connected;
             connected = false;
             ready = false;
+            if (rxLatch != null) rxLatch.countDown();
+            if (writeLatch != null) writeLatch.countDown();
             if (gatt != null) {
                 try {
                     gatt.disconnect();
+                    if (wasConnected) Thread.sleep(60);
                 } catch (Exception ignored) {
                 }
                 try {

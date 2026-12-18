@@ -7,7 +7,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     OBD_DATA_DIR=/data
 
 WORKDIR /app
-COPY server.py /app/server.py
+COPY server/server.py /app/server.py
+COPY viewer/index.html /app/viewer.html
 
 RUN useradd --system --uid 10001 --create-home obduser \
     && mkdir -p /data \

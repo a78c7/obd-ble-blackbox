@@ -59,11 +59,17 @@ class TestObdCommonProtocol(unittest.TestCase):
         self.assertEqual(payload[:3], b"\x62\xF1\x87")
         self.assertEqual(obd_common.bytes_to_readable(payload[3:]), "04E907309AA")
 
-        # 29-bit CAN ID
+        # 29-bit CAN ID（含非 18 前缀）
         p29 = obd_common.parse_isotp_payload("18DAF110 04 41 0C 0F A0\n")
         dec = obd_common.decode_mode01_pid(0x0C, p29)
         self.assertIsNotNone(dec)
         self.assertEqual(dec["value"], 1000.0)
+
+        p29_alt = obd_common.parse_isotp_payload("14DAF110 04 41 0C 0F A0\n", expected_header="14DAF110")
+        self.assertEqual(obd_common.decode_mode01_pid(0x0C, p29_alt)["value"], 1000.0)
+
+        # 残缺多帧（声明 14 字节但丢失续帧）必须安全丢弃，不能返回截断负载
+        self.assertEqual(obd_common.parse_isotp_payload("7E8 10 0E 62 F1 87 30 34 45\r\n", expected_header="7E8"), b"")
 
     def test_china6_extended_pids_and_dtc_helpers(self) -> None:
         sup = obd_common.decode_supported_pids(0x00, bytes.fromhex("4100BE3EB813"))
@@ -140,11 +146,15 @@ class TestPrivateServerEndpoints(unittest.TestCase):
         code3, _ = self._req("POST", "/upload", headers={"X-OBD-Token": "wrong-token"}, data=b"a,b\n1,2\n")
         self.assertEqual(code3, 404)
 
-        # 非 GET/POST 方法同样静默返回 404（不暴露 501 默认 HTML 指纹）
-        code4, _ = self._req("PUT", "/upload", headers={"X-OBD-Token": self.token}, data=b"x")
-        self.assertEqual(code4, 404)
-        code5, _ = self._req("DELETE", "/health", headers={"X-OBD-Token": self.token})
-        self.assertEqual(code5, 404)
+        # 非 GET/POST 及生僻方法 (TRACE/PROPFIND) 同样静默返回空体 404（不暴露 501 默认 HTML 指纹）
+        code4, body4 = self._req("PUT", "/upload", headers={"X-OBD-Token": self.token}, data=b"x")
+        self.assertEqual((code4, body4), (404, ""))
+        code5, body5 = self._req("DELETE", "/health", headers={"X-OBD-Token": self.token})
+        self.assertEqual((code5, body5), (404, ""))
+        code6, body6 = self._req("TRACE", "/health", headers={"X-OBD-Token": self.token})
+        self.assertEqual((code6, body6), (404, ""))
+        code7, body7 = self._req("PROPFIND", "/health")
+        self.assertEqual((code7, body7), (404, ""))
 
     def test_full_200_lifecycle_and_path_traversal_defense(self) -> None:
         auth = {"X-OBD-Token": self.token, "X-Device": "TestPhone"}
@@ -200,6 +210,29 @@ class TestPrivateServerEndpoints(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(body)["trips_count"], 1)
         self.assertEqual(json.loads(body)["probes_count"], 1)
+
+        # 验证内置只读看板 /ui 壳页与严格鉴权的 /api/ui/* 数据接口
+        code_ui, body_ui = self._req("GET", "/ui")
+        self.assertEqual(code_ui, 200)
+        self.assertIn("OBD", body_ui)
+        self.assertEqual(self._req("GET", "/api/ui/files")[0], 404)
+        self.assertEqual(self._req("GET", f"/api/ui/trip/{saved_name}")[0], 404)
+        self.assertEqual(self._req("GET", "/api/ui/trip/..%2F..%2Fetc%2Fpasswd", headers=auth)[0], 404)
+        self.assertEqual(self._req("GET", "/api/ui/probe/..%2Fsecret.json", headers=auth)[0], 404)
+
+        code_f, body_f = self._req("GET", "/api/ui/files", headers=auth)
+        self.assertEqual(code_f, 200)
+        flist = json.loads(body_f)
+        self.assertIn(saved_name, flist["trips"])
+        self.assertIn("probe_test_01.json", flist["probes"])
+
+        code_t, body_t = self._req("GET", f"/api/ui/trip/{saved_name}", headers=auth)
+        self.assertEqual(code_t, 200)
+        self.assertIn("2400,0.42", body_t)
+
+        code_p, body_p = self._req("GET", "/api/ui/probe/probe_test_01.json", headers=auth)
+        self.assertEqual(code_p, 200)
+        self.assertTrue(json.loads(body_p)["ok"])
 
 
 class TestServerWebhookDispatch(unittest.TestCase):
@@ -488,6 +521,8 @@ class TestV11ReadinessObdbAndTrends(unittest.TestCase):
                     "signals": [
                         {"id": "TCU_OIL_TEMP", "name": "Transmission Temp", "fmt": {"len": 16, "bix": 8, "mul": 1, "div": 10, "add": -40, "unit": "C"}},
                         {"id": "UNALIGNED_FLAG", "name": "Bit Flag", "fmt": {"len": 1, "bix": 3}},
+                        {"id": "LE_SIGNAL", "name": "Little Endian Ignored", "fmt": {"len": 16, "bix": 0, "endian": "le"}},
+                        {"id": "OOB_OFFSET", "name": "Too Far Offset", "fmt": {"len": 8, "bix": 600}},
                     ],
                 },
                 {
@@ -541,12 +576,18 @@ class TestV11ReadinessObdbAndTrends(unittest.TestCase):
                             "ltft_b1": ltft,
                         })
                 (probes_dir / f"probe_2026120{idx}_083000.json").write_text(
-                    json.dumps({"voltage": f"{volt}V", "obd_dtcs": {"confirmed": []}}),
+                    json.dumps({
+                        "voltage": f"{volt}V",
+                        "obd_03_raw": "7E8 04 43 01 03 01" if idx == 3 else "NO DATA",
+                        "engine_7E0": {"uds_active_dtc_raw": "NO DATA"},
+                    }),
                     encoding="utf-8",
                 )
 
             md_zh, data, _ = trend_obd.analyze_trend_dir(trips_dir, probes_dir=probes_dir, lang="zh", plot=False)
             self.assertEqual(len(data["trips"]), 3)
+            self.assertEqual(data["probes"][-1]["dtc_count"], 1)
+            self.assertIn("P0301", md_zh)
             self.assertIn("多趟行车 OBD 长期健康趋势报告", md_zh)
             self.assertIn("电瓶电压趋势", md_zh)
 
