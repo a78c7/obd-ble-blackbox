@@ -93,5 +93,6 @@
     <string name="notif_init">OBD 黑匣子正在初始化...</string>
     <string name="notif_connected_fmt">已连上 %1$s</string>
     <string name="notif_recording_fmt">录数中%1$s(%2$d行) | %3$srpm | %4$sbar</string>
+    <string name="notif_auto_stop_fmt">自动启停等待中（已录%1$d行）| 复燃即续录</string>
     <string name="btn_open_dashboard">离线行车档案看板</string>
 </resources>

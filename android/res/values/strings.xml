@@ -93,5 +93,6 @@
     <string name="notif_init">Initializing OBD blackbox...</string>
     <string name="notif_connected_fmt">Connected to %1$s</string>
     <string name="notif_recording_fmt">Recording%1$s (%2$d rows) | %3$s rpm | %4$s bar</string>
+    <string name="notif_auto_stop_fmt">Auto Start-Stop pause (%1$d rows) | Waiting to resume</string>
     <string name="btn_open_dashboard">Trip Dashboard (Offline)</string>
 </resources>

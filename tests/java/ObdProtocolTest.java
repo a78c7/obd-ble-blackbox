@@ -252,12 +252,49 @@ public final class ObdProtocolTest {
         assertTrue(!ConfigValidator.isSafeExportFileName("payload.sh"), "拦截非 CSV/JSON 后缀");
     }
 
+    private static void testAutoStartStopSealLogic() {
+        long t0 = 1_000_000L;
+        // 正常运转与混动/轻混滑行均保持录数
+        assertTrue(ObdProtocol.isTripActive(750.0, 0.0), "发动机怠速运转属于活跃行程");
+        assertTrue(ObdProtocol.isTripActive(0.0, 25.0), "混动/滑行 0 转速但车速 > 2 km/h 属于活跃行程");
+        assertTrue(!ObdProtocol.isTripActive(0.0, 0.0), "静止 0 转不属于活跃运转态");
+        assertTrue(!ObdProtocol.isTripActive(null, null), "ECU 无响应不属于活跃运转态");
+
+        assertEquals(ObdProtocol.StopSealDecision.KEEP_RECORDING,
+                ObdProtocol.evaluateTripStop(850.0, 0.0, t0, 0L, 0L), "正常着车保持录数");
+        assertEquals(ObdProtocol.StopSealDecision.KEEP_RECORDING,
+                ObdProtocol.evaluateTripStop(0.0, 18.0, t0 + 30_000L, 0L, t0), "滑行启停保持录数");
+
+        // 自动启停等红灯：ECU 在线回 0 转，超过旧 15 秒阈值（如 20s / 120s）依然不断连
+        assertEquals(ObdProtocol.StopSealDecision.WAIT_AUTO_STOP,
+                ObdProtocol.evaluateTripStop(0.0, 0.0, t0 + 20_000L, 0L, t0), "自动启停 20 秒不断连");
+        assertEquals(ObdProtocol.StopSealDecision.WAIT_AUTO_STOP,
+                ObdProtocol.evaluateTripStop(0.0, 0.0, t0 + 120_000L, 0L, t0), "自动启停 120 秒仍保持连接");
+        // 驻车通电满 180 秒后安全封存防耗电
+        assertEquals(ObdProtocol.StopSealDecision.SEAL_AUTO_STOP_TIMEOUT,
+                ObdProtocol.evaluateTripStop(0.0, 0.0, t0 + 180_000L, 0L, t0), "持续 0 转满 180 秒安全封存");
+
+        // 真正熄火断电：ECU 无响应 (rpm == null) 5 秒内观察，满 15 秒快速封存断连
+        assertEquals(ObdProtocol.StopSealDecision.WAIT_ECU_OFFLINE,
+                ObdProtocol.evaluateTripStop(null, null, t0 + 5_000L, t0, t0), "ECU 断电 5 秒先观察");
+        assertEquals(ObdProtocol.StopSealDecision.SEAL_ECU_OFFLINE,
+                ObdProtocol.evaluateTripStop(null, null, t0 + 15_000L, t0, t0), "ECU 断电满 15 秒快速封存");
+
+        // 先自动启停 60 秒再挂 P 挡真正熄火断电：断电满 15 秒立刻封存（无需等满 180 秒）
+        long powerOffAt = t0 + 60_000L;
+        assertEquals(ObdProtocol.StopSealDecision.WAIT_ECU_OFFLINE,
+                ObdProtocol.evaluateTripStop(null, null, powerOffAt + 10_000L, powerOffAt, t0), "启停转断电 10 秒继续观察");
+        assertEquals(ObdProtocol.StopSealDecision.SEAL_ECU_OFFLINE,
+                ObdProtocol.evaluateTripStop(null, null, powerOffAt + 15_000L, powerOffAt, t0), "启停转断电满 15 秒立刻封存");
+    }
+
     public static void main(String[] args) {
         testReadOnlyGuard();
         testIsoTpAndPendingSkip();
         testChina6ExtendedPids();
         testPollingPlanAndBurst();
         testDtcUdsAndConfigValidator();
+        testAutoStartStopSealLogic();
         System.out.println("[PASS] Java 协议与安全围栏单元测试全部通过（共 " + passed + " 项断言）");
     }
 }

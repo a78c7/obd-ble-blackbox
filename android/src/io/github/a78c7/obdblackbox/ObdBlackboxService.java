@@ -36,7 +36,7 @@ import java.util.Set;
  * 零耗电事件驱动 OBD BLE 黑匣子后台服务 (v1.0)：
  * - 离车未连接时：将已绑定适配器 MAC 交给蓝牙芯片硬件级过滤后自动彻底退出（0 进程、0 通知）；
  * - 提前唤醒容错：若上车早于点火启动导致初次位图为空，待检测到 ECU 响应/着车瞬间自动重探测协议与全量通道；
- * - 熄火主动退出：车辆熄火 15 秒封存行程后（或持续熄火 60 秒未着车）主动断开蓝牙释放适配器休眠，并设 90 秒冷却窗防反复唤醒；
+ * - 熄火与自动启停防误断：ECU 断电无响应 15 秒快速封存断连护电瓶；自动启停等红灯期间（ECU 在线回 0 转）保持连接最多 180 秒，重新着车无缝续录同一趟行程；
  * - 加速提频：检测到大油门或正增压时自动切入 Burst Mode，聚焦核心动力通道提升采样率。
  */
 public class ObdBlackboxService extends Service {
@@ -49,7 +49,6 @@ public class ObdBlackboxService extends Service {
     private static final String CH_ID = "obd_blackbox_channel";
     private static final int NOTIF_ID = 1001;
     private static final long BURST_HOLD_MS = 4000L;
-    private static final long ENGINE_OFF_SEAL_MS = 15_000L;
     private static final long IDLE_DISCONNECT_MS = 60_000L;
 
     public static final class LiveState {
@@ -466,6 +465,8 @@ public class ObdBlackboxService extends Service {
         long lastRowMs = 0;
         long lastUploadMs = 0;
         long zeroRpmSinceMs = 0;
+        long ecuOfflineSinceMs = 0;
+        boolean inAutoStopPause = false;
         long idleWithoutStartSinceMs = System.currentTimeMillis();
         long burstUntilMs = 0;
         int emptyReplies = 0;
@@ -651,10 +652,19 @@ public class ObdBlackboxService extends Service {
                 LIVE.coolant = snap.get(0x05) != null ? String.format(Locale.US, "%.0f", snap.get(0x05)) : "--";
                 LIVE.lambda = lambda != null ? String.format(Locale.US, "%.3f", lambda) : "--";
 
-                boolean engineRunning = rpm != null && rpm > 100.0;
+                Double speedKmh = snap.get(0x0D);
+                boolean tripActive = ObdProtocol.isTripActive(rpm, speedKmh);
 
-                if (engineRunning) {
+                if (tripActive) {
+                    if (inAutoStopPause && writer != null) {
+                        LIVE.addLog("检测到重新着车/行驶，无缝继续当前行程记录");
+                        updateNotification(getString(R.string.notif_recording_fmt,
+                                inBurst ? getString(R.string.badge_burst) : "",
+                                LIVE.currentRows, LIVE.rpm, LIVE.boost));
+                    }
                     zeroRpmSinceMs = 0;
+                    ecuOfflineSinceMs = 0;
+                    inAutoStopPause = false;
                     idleWithoutStartSinceMs = now;
                     if (writer == null) {
                         String tripId = "trip_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
@@ -737,17 +747,41 @@ public class ObdBlackboxService extends Service {
                 } else {
                     if (writer != null) {
                         if (zeroRpmSinceMs == 0) zeroRpmSinceMs = now;
-                        if (now - zeroRpmSinceMs >= ENGINE_OFF_SEAL_MS) {
+                        if (rpm == null) {
+                            if (ecuOfflineSinceMs == 0) ecuOfflineSinceMs = now;
+                        } else {
+                            ecuOfflineSinceMs = 0;
+                        }
+                        ObdProtocol.StopSealDecision dec = ObdProtocol.evaluateTripStop(
+                                rpm, speedKmh, now, ecuOfflineSinceMs, zeroRpmSinceMs);
+                        if (dec == ObdProtocol.StopSealDecision.SEAL_ECU_OFFLINE
+                                || dec == ObdProtocol.StopSealDecision.SEAL_AUTO_STOP_TIMEOUT) {
                             writer.flush();
                             writer.close();
                             writer = null;
                             sActiveTripFileName = "";
                             LIVE.recording = false;
                             LIVE.burstActive = false;
-                            LIVE.addLog("车辆熄火满 15 秒，封存行程 " + currentCsv.getName() + " 并释放蓝牙省电");
+                            inAutoStopPause = false;
+                            String sealMsg = (dec == ObdProtocol.StopSealDecision.SEAL_ECU_OFFLINE)
+                                    ? "ECU 断电无响应满 15 秒，封存行程 " + currentCsv.getName() + " 并释放蓝牙省电"
+                                    : "连续 3 分钟转速为 0，封存行程 " + currentCsv.getName() + " 并释放蓝牙省电";
+                            LIVE.addLog(sealMsg);
                             currentCsv = null;
                             // 熄火封存后立即跳出循环断开蓝牙，既归零手机耗电也让 OBD 盒子快速休眠护电瓶
                             break;
+                        } else if (dec == ObdProtocol.StopSealDecision.WAIT_AUTO_STOP) {
+                            if (!inAutoStopPause) {
+                                inAutoStopPause = true;
+                                LIVE.burstActive = false;
+                                LIVE.statusText = getString(R.string.notif_auto_stop_fmt, LIVE.currentRows);
+                                LIVE.addLog("转速归零（自动启停或临停），保持连接等待复燃（最长 3 分钟）");
+                                updateNotification(getString(R.string.notif_auto_stop_fmt, LIVE.currentRows));
+                            }
+                            Thread.sleep(1000);
+                        } else {
+                            // WAIT_ECU_OFFLINE：ECU 刚停止响应，低频观察 15 秒确认真正熄火
+                            Thread.sleep(1000);
                         }
                     } else {
                         LIVE.statusText = "已连车，等待点火（60 秒未着车自动释放省电）";

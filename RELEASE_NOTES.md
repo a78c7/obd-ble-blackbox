@@ -1,5 +1,32 @@
 # 版本更新说明 (Release Notes)
 
+## v1.2.1（2026-12-18）— 固定正式版签名（支持后续覆盖升级）& 自动启停防误断
+
+### 车主速览
+
+- **正式启用固定 Release 签名包（`obd-ble-blackbox-v1.2.1-release.apk`）**：
+  - 此前 `v1.0.0`～`v1.2.0` 的 `-debug.apk` 每次构建都会临时生成随机调试签名，导致跨版本覆盖安装时系统提示签名不一致。
+  - 从本版本起，Release 页面提供**永久固定签名**的 **`-release.apk`**；**仅从旧 `-debug.apk` 切换过来时需要最后卸载重装一次**（记得先导出未上传 CSV 并记下服务器地址与 `OBD_AUTH_TOKEN`），之后所有新版本均可直接原地覆盖升级，不再丢失配置和本地记录。
+- **修复「自动启停等红灯」误判熄火断连**：
+  - 修复此前转速归零满 15 秒即封存断开蓝牙、并进入 90 秒冷却导致等红灯复燃不续录的问题。
+  - 现在区分两种工况：
+    - **自动启停等红灯（ECU 仍在线但转速为 0）**：最长保持连接 **180 秒（3 分钟）**，红灯松刹车着车后无缝续录同一趟行程，不切碎记录也不触发冷却；同时兼容轻混/混动滑行（车速 `> 2 km/h` 时即使转速为 0 也照常持续记录）。
+    - **真正熄火离车（ECU 断电无响应）**：保持 **15 秒**快速封存行程、上传数据并断开蓝牙退出省电（即使刚经历自动启停，一旦挂 P 挡熄火断电同样 15 秒内迅速收口推送）。
+
+<details>
+<summary>底层技术细节（v1.2.1 点击展开）</summary>
+
+- **Android 原生客户端 (`v1.2.1`, `versionCode=4`)**：
+  - `ObdProtocol.java` 新增 `ENGINE_OFF_ECU_SILENT_SEAL_MS`（15s）、`ENGINE_OFF_AUTO_STOP_SEAL_MS`（180s）、`isTripActive(rpm, speedKmh)` 与 `evaluateTripStop(...)` 状态机。
+  - `ObdBlackboxService.java` 接入双计时器（`ecuOfflineSinceMs` / `zeroRpmSinceMs`），自动启停等待期间将通知栏切换为中英双语暂停提示（`notif_auto_stop_fmt`）并降为 1s 低频守望，复燃即刻无缝续写同一 CSV。
+- **CI 发布与测试**：
+  - 仓库正式配置持久化 RSA-4096 Release 签名密钥，GitHub Actions 自动产出并 `apksigner verify` 严格验签 `obd-ble-blackbox-v1.2.1-release.apk`。
+  - `tests/java/ObdProtocolTest.java` 新增 12 项自动启停、混动滑行、ECU 断电快封及启停转熄火边界单元测试。
+
+</details>
+
+---
+
 ## v1.2.0（2026-12-18）— 离线双语行车档案看板、实用体检建议与全链路稳态加固
 
 ### 车主速览

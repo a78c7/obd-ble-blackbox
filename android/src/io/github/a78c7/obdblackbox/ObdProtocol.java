@@ -714,4 +714,49 @@ public final class ObdProtocol {
         }
         return hex.toString();
     }
+
+    /** ECU 断电无响应（rpm == null）时的快速封存阈值：15 秒。 */
+    public static final long ENGINE_OFF_ECU_SILENT_SEAL_MS = 15_000L;
+    /** 自动启停 / ECU 仍在线回 0 转时的宽容保持阈值：180 秒（3 分钟），避免等红灯断连切碎行程。 */
+    public static final long ENGINE_OFF_AUTO_STOP_SEAL_MS = 180_000L;
+
+    public enum StopSealDecision {
+        KEEP_RECORDING,
+        WAIT_AUTO_STOP,
+        WAIT_ECU_OFFLINE,
+        SEAL_ECU_OFFLINE,
+        SEAL_AUTO_STOP_TIMEOUT
+    }
+
+    /** 判定车辆是否处于活跃行车态（发动机运转，或混动/轻混滑行车速 > 2 km/h）。 */
+    public static boolean isTripActive(Double rpm, Double speedKmh) {
+        return (rpm != null && rpm > 100.0) || (speedKmh != null && speedKmh > 2.0);
+    }
+
+    /**
+     * 区分「自动启停等红灯（ECU 在线回 0 转）」与「真正熄火断电（ECU 静默无响应）」：
+     * - 活跃行车态 -> KEEP_RECORDING；
+     * - ECU 静默 (rpm == null) 持续 >= 15s -> SEAL_ECU_OFFLINE（快速封存省电并上传）；
+     * - ECU 在线但 rpm <= 100 持续 >= 180s -> SEAL_AUTO_STOP_TIMEOUT（防止长期通电驻车耗电）；
+     * - 未达上述阈值时保持连接等待复燃，不切碎行程、不触发冷却窗。
+     */
+    public static StopSealDecision evaluateTripStop(Double rpm, Double speedKmh, long nowMs,
+                                                    long ecuOfflineSinceMs, long zeroRpmSinceMs) {
+        if (isTripActive(rpm, speedKmh)) {
+            return StopSealDecision.KEEP_RECORDING;
+        }
+        if (rpm == null) {
+            if (ecuOfflineSinceMs > 0 && (nowMs - ecuOfflineSinceMs) >= ENGINE_OFF_ECU_SILENT_SEAL_MS) {
+                return StopSealDecision.SEAL_ECU_OFFLINE;
+            }
+            if (zeroRpmSinceMs > 0 && (nowMs - zeroRpmSinceMs) >= ENGINE_OFF_AUTO_STOP_SEAL_MS) {
+                return StopSealDecision.SEAL_AUTO_STOP_TIMEOUT;
+            }
+            return StopSealDecision.WAIT_ECU_OFFLINE;
+        }
+        if (zeroRpmSinceMs > 0 && (nowMs - zeroRpmSinceMs) >= ENGINE_OFF_AUTO_STOP_SEAL_MS) {
+            return StopSealDecision.SEAL_AUTO_STOP_TIMEOUT;
+        }
+        return StopSealDecision.WAIT_AUTO_STOP;
+    }
 }
