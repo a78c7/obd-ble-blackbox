@@ -82,6 +82,9 @@
     <string name="dlg_scan_empty_msg">Ensure the OBD adapter is powered on and Bluetooth permission is granted, or enter MAC manually.</string>
     <string name="dlg_scan_pick_title">Select OBD Adapter to Bind</string>
     <string name="share_chooser_fmt">Share or export %1$s</string>
+    <string name="share_zip_chooser_fmt">Export %1$d files (%2$s)</string>
+    <string name="toast_zipping">Packaging all CSV/JSON files into .zip...</string>
+    <string name="export_item_zip_all_fmt">[Export All .zip] Pack %1$d files (%2$.1f KB)</string>
     <string name="export_item_probe_fmt">[ECU Probe] %1$s  (%2$.1f KB)</string>
     <string name="export_item_trip_fmt">[Trip CSV] %1$s  (%2$.1f KB%3$s)</string>
     <string name="export_synced_tag"> · Synced</string>

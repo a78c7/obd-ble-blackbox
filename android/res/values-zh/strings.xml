@@ -82,6 +82,9 @@
     <string name="dlg_scan_empty_msg">请确认 OBD 盒子已通电且已授予蓝牙权限，或选择手动输入适配器 MAC 地址。</string>
     <string name="dlg_scan_pick_title">选择要绑定的 OBD 适配器</string>
     <string name="share_chooser_fmt">分享或导出 %1$s</string>
+    <string name="share_zip_chooser_fmt">一键导出 %1$d 份文件（%2$s）</string>
+    <string name="toast_zipping">正在将全部 CSV/JSON 打包为 .zip ...</string>
+    <string name="export_item_zip_all_fmt">[一键打包全部 .zip] 共 %1$d 份文件（%2$.1f KB）</string>
     <string name="export_item_probe_fmt">[ECU 摸底] %1$s  (%2$.1f KB)</string>
     <string name="export_item_trip_fmt">[行程 CSV] %1$s  (%2$.1f KB%3$s)</string>
     <string name="export_synced_tag"> · 已上传</string>

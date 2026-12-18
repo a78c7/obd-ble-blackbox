@@ -55,6 +55,14 @@ public final class ConfigValidator {
         return low.endsWith(".csv") || low.endsWith(".json");
     }
 
+    /** 校验打包导出归档文件名（仅允许 cache/exports 下的安全 .zip 文件名）。 */
+    public static boolean isSafeArchiveFileName(String name) {
+        if (name == null || name.isEmpty()) return false;
+        if (name.contains("..") || name.contains("/") || name.contains("\\")) return false;
+        if (!SAFE_FILE_PATTERN.matcher(name).matches()) return false;
+        return name.toLowerCase(Locale.US).endsWith(".zip");
+    }
+
     /** 清理设备标识头（X-Device），仅保留可见 ASCII 安全字符。 */
     public static String sanitizeDeviceTag(String raw, String fallback) {
         if (raw == null) return fallback;

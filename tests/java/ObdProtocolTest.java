@@ -250,6 +250,12 @@ public final class ObdProtocolTest {
         assertTrue(ConfigValidator.isSafeExportFileName("trip_20261211_120000.csv"), "合法 CSV 导出文件名");
         assertTrue(!ConfigValidator.isSafeExportFileName("../secret.csv"), "拦截路径穿越文件名");
         assertTrue(!ConfigValidator.isSafeExportFileName("payload.sh"), "拦截非 CSV/JSON 后缀");
+        assertTrue(!ConfigValidator.isSafeExportFileName("obd-export-20261219_073500.zip"), "单文件导出白名单不放行 zip");
+        assertTrue(!ConfigValidator.isSafeExportFileName("trip_20261211_120000.csv.synced"), "严禁导出内部 .synced 标记");
+        assertTrue(ConfigValidator.isSafeArchiveFileName("obd-export-20261219_073500.zip"), "合法 ZIP 归档文件名");
+        assertTrue(!ConfigValidator.isSafeArchiveFileName("../evil.zip"), "拦截 ZIP 路径穿越");
+        assertTrue(!ConfigValidator.isSafeArchiveFileName("trips/a.zip"), "拦截 ZIP 含斜杠路径");
+        assertTrue(!ConfigValidator.isSafeArchiveFileName("trip_20261211_120000.csv"), "归档白名单仅允许 zip");
     }
 
     private static void testAutoStartStopSealLogic() {

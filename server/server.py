@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-SERVER_VERSION = "1.3.0"
+SERVER_VERSION = "1.3.1"
 UI_INDEX_VERSION = 1
 UI_INDEX_MAX_ITEMS = 2000
 SAFE_TRIP_FILE_RE = re.compile(r"^[0-9A-Za-z._-]{1,80}\.csv$")

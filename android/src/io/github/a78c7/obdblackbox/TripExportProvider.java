@@ -39,6 +39,15 @@ public class TripExportProvider extends ContentProvider {
                 .build();
     }
 
+    public static Uri buildArchiveUri(String fileName) {
+        return new Uri.Builder()
+                .scheme("content")
+                .authority(AUTHORITY)
+                .appendPath("exports")
+                .appendPath(fileName)
+                .build();
+    }
+
     @Override
     public boolean onCreate() {
         return true;
@@ -53,13 +62,20 @@ public class TripExportProvider extends ContentProvider {
         }
         String folder = segs.get(0);
         String name = segs.get(1);
-        if (!"trips".equals(folder) && !"probes".equals(folder)) {
+        final File baseDir;
+        if ("exports".equals(folder)) {
+            if (!ConfigValidator.isSafeArchiveFileName(name)) {
+                throw new FileNotFoundException("Unsafe archive name");
+            }
+            baseDir = new File(ctx.getCacheDir(), "exports");
+        } else if ("trips".equals(folder) || "probes".equals(folder)) {
+            if (!ConfigValidator.isSafeExportFileName(name)) {
+                throw new FileNotFoundException("Unsafe file name");
+            }
+            baseDir = new File(ctx.getFilesDir(), folder);
+        } else {
             throw new FileNotFoundException("Unsupported export folder");
         }
-        if (!ConfigValidator.isSafeExportFileName(name)) {
-            throw new FileNotFoundException("Unsafe file name");
-        }
-        File baseDir = new File(ctx.getFilesDir(), folder);
         File target = new File(baseDir, name);
         try {
             String baseCanon = baseDir.getCanonicalPath();
@@ -110,6 +126,7 @@ public class TripExportProvider extends ContentProvider {
     @Override
     public String getType(Uri uri) {
         String p = uri != null ? uri.getLastPathSegment() : "";
+        if (p != null && p.endsWith(".zip")) return "application/zip";
         if (p != null && p.endsWith(".json")) return "application/json";
         return "text/csv";
     }

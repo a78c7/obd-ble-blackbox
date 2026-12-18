@@ -1,5 +1,33 @@
 # 版本更新说明 (Release Notes)
 
+## v1.3.1（2026-12-19）— 三端真按需省内存、养车账本备份恢复与安卓一键打包导出 `.zip`
+
+### 车主速览
+
+- **三端全部改为「只留摘要、点开详情才读完整波形」**：
+  - 此前仅私有云 `/ui` 实现了按需拉取；本版把 **Android 离线看板**（60 趟）与 **电脑浏览器拖文件夹模式** 也全部改为算完摘要即释放逐行 `rows`，仅在点进某趟「行程详情」时按需加载（切换其他趟自动回收上一趟），低配手机或一次拖入上百份 CSV 依然流畅省内存。
+- **「保养倒计时 & 养车记录本」支持纯本地备份导出 / 恢复**：
+  - 在「趋势 & 养车」的保养卡片右上角新增 **「导出备份 / 导入恢复」**（零后端、纯本机 `care_backup v1` JSON 格式），换浏览器/换手机/清缓存前一键备份；导入前严格校验格式、日期与字段长度，并提供 **「合并导入（保留较新）」** / **「覆盖导入」** 二选一预览；Android 内置离线看板自动降级为复制/粘贴 JSON 面板，全程不申请额外存储权限。
+- **Android App 新增「一键打包导出全部 (`.zip`)」**：
+  - 首页点 **「本地行程导出」** 第一项即可在后台流式把全部 `trips/*.csv` 与 `probes/*.json`（自动跳过内部 `.synced` 标记）打成一个 `.zip` 并调起系统分享，方便纯本地模式超 60 趟留档或换机搬家。
+- **升级提示**：服务端 `git pull` 后在 `server/` 执行 `docker compose up -d --build` 生效；手机端 `obd-ble-blackbox-v1.3.1-release.apk` 保持固定 Release 签名，可从 `v1.2.1`/`v1.3.0` 直接覆盖升级不丢配置。
+
+<details>
+<summary>底层技术细节（v1.3.1 点击展开）</summary>
+
+- **三端懒加载与内存回收 (`viewer/index.html`)**：
+  - `loadFromAndroid()` 与 `ingestFiles()` 算完摘要立即置 `rows: null, summaryOnly: true`（桌面模式维护 `localFileHandles` 句柄表），`ensureTripLoaded()` 统一承接 `server` / `android` / `local` 三端按需加载，并在载入新趟后调用 `dehydrateOtherTrips()` 自动释放非当前趟 `rows`。
+- **养车账本备份与严格校验 (`viewer/index.html`)**：
+  - 新增纯函数 `isValidIsoDateStr`、`buildCareBackup`、`validateAndMergeCareBackup`（强制 `app="obd-ble-blackbox"` / `type="care_backup"` / `version=1`、512 KB 上限、保养 ID 白名单、真实日历日期校验、字符串截断与 500 条记录上限，合并去重保留较新保养节点），并通过 Node `PURE_CORE` 单测实跑。
+- **Android 归档分享安全隔离 (`ConfigValidator.java` / `TripExportProvider.java` / `MainActivity.java`)**：
+  - 新增 `ConfigValidator.isSafeArchiveFileName()` 严格区分 `.zip`（仅限 `cache/exports/`）与 `.csv`/`.json`（仅限 `files/trips/`、`files/probes/`）；
+  - `MainActivity.exportAllAsZip()` 在后台线程使用纯 JDK `ZipOutputStream` + 16 KB 缓冲流式写临时包后原子改名、自动清理 1 小时前历史压缩包，并通过 `TripExportProvider`（`application/zip` + `ClipData` + `FLAG_GRANT_READ_URI_PERMISSION`）安全分享。
+- **测试覆盖**：新增 Java `ConfigValidator.isSafeArchiveFileName()` 断言、Node `PURE_CORE` 备份校验/合并/覆盖测试，以及三端懒加载与 ZIP 导出安全接线校验。
+
+</details>
+
+---
+
 ## v1.3.0（2026-12-19）— 多趟时间/里程区间聚合、共性问题报告与服务端摘要缓存
 
 ### 车主速览

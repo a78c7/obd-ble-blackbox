@@ -25,12 +25,19 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * 明亮浅色高明度极简黑匣子主看板：
@@ -50,6 +57,7 @@ public class MainActivity extends Activity {
     private Button btnWake;
     private Button btnTestCloud;
     private Button btnBatteryHint;
+    private volatile boolean exportingZip = false;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     private final Runnable refreshTask = new Runnable() {
@@ -364,23 +372,136 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String[] items = new String[all.size()];
+        long totalBytes = 0L;
+        for (File f : all) totalBytes += f.length();
+        String[] items = new String[all.size() + 1];
+        items[0] = getString(R.string.export_item_zip_all_fmt, all.size(), totalBytes / 1024.0);
         for (int i = 0; i < all.size(); i++) {
             File f = all.get(i);
             double kb = f.length() / 1024.0;
             if (isProbe.get(i)) {
-                items[i] = getString(R.string.export_item_probe_fmt, f.getName(), kb);
+                items[i + 1] = getString(R.string.export_item_probe_fmt, f.getName(), kb);
             } else {
                 boolean synced = new File(tripsDir, f.getName() + ".synced").exists();
-                items[i] = getString(R.string.export_item_trip_fmt,
+                items[i + 1] = getString(R.string.export_item_trip_fmt,
                         f.getName(), kb, synced ? getString(R.string.export_synced_tag) : "");
             }
         }
         new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.dlg_export_title))
-                .setItems(items, (dialog, which) -> shareExportFile(all.get(which), isProbe.get(which)))
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) {
+                        exportAllAsZip(tripsDir, probesDir);
+                    } else {
+                        shareExportFile(all.get(which - 1), isProbe.get(which - 1));
+                    }
+                })
                 .setNegativeButton(getString(R.string.dlg_close), null)
                 .show();
+    }
+
+    private void exportAllAsZip(File tripsDir, File probesDir) {
+        if (exportingZip) return;
+        exportingZip = true;
+        Toast.makeText(this, getString(R.string.toast_zipping), Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            File tmpFile = null;
+            try {
+                File outDir = new File(getCacheDir(), "exports");
+                if (!outDir.exists() && !outDir.mkdirs()) {
+                    throw new IllegalStateException("Cannot create cache/exports directory");
+                }
+                // 清理超过 1 小时的历史导出压缩包，避免持续占用手机缓存
+                long cutoff = System.currentTimeMillis() - 3600_000L;
+                File[] stale = outDir.listFiles();
+                if (stale != null) {
+                    for (File s : stale) {
+                        if (s.isFile() && s.getName().startsWith("obd-export-") && s.lastModified() < cutoff) {
+                            //noinspection ResultOfMethodCallIgnored
+                            s.delete();
+                        }
+                    }
+                }
+                String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                String zipName = "obd-export-" + stamp + ".zip";
+                File zipFile = new File(outDir, zipName);
+                tmpFile = new File(outDir, "." + zipName + ".tmp");
+
+                byte[] buf = new byte[16 * 1024];
+                int added = 0;
+                try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmpFile)))) {
+                    added += addDirToZip(zos, tripsDir, "trips", ".csv", buf);
+                    added += addDirToZip(zos, probesDir, "probes", ".json", buf);
+                }
+                if (added == 0) {
+                    throw new IllegalStateException("No exportable CSV/JSON files");
+                }
+                if (!tmpFile.renameTo(zipFile)) {
+                    throw new IllegalStateException("Failed to finalize zip archive");
+                }
+                tmpFile = null;
+                final int count = added;
+                uiHandler.post(() -> {
+                    exportingZip = false;
+                    if (isFinishing() || isDestroyed()) return;
+                    shareArchiveFile(zipFile, count);
+                });
+            } catch (Exception e) {
+                if (tmpFile != null && tmpFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmpFile.delete();
+                }
+                final String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                uiHandler.post(() -> {
+                    exportingZip = false;
+                    if (!isFinishing() && !isDestroyed()) {
+                        Toast.makeText(this, getString(R.string.toast_export_failed_fmt, msg), Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }, "ObdZipExport").start();
+    }
+
+    private static int addDirToZip(ZipOutputStream zos, File dir, String entryPrefix, String suffix, byte[] buf) throws Exception {
+        if (dir == null || !dir.isDirectory()) return 0;
+        File[] files = dir.listFiles((d, n) -> n != null && n.toLowerCase(Locale.US).endsWith(suffix));
+        if (files == null || files.length == 0) return 0;
+        Arrays.sort(files);
+        int count = 0;
+        for (File f : files) {
+            if (!f.isFile()) continue;
+            String name = f.getName();
+            if (!ConfigValidator.isSafeExportFileName(name)) continue;
+            ZipEntry entry = new ZipEntry(entryPrefix + "/" + name);
+            entry.setTime(f.lastModified());
+            zos.putNextEntry(entry);
+            try (FileInputStream fis = new FileInputStream(f)) {
+                int n;
+                while ((n = fis.read(buf)) > 0) {
+                    zos.write(buf, 0, n);
+                }
+            }
+            zos.closeEntry();
+            count++;
+        }
+        return count;
+    }
+
+    private void shareArchiveFile(File zipFile, int count) {
+        try {
+            Uri uri = TripExportProvider.buildArchiveUri(zipFile.getName());
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("application/zip");
+            share.putExtra(Intent.EXTRA_STREAM, uri);
+            share.putExtra(Intent.EXTRA_SUBJECT, zipFile.getName());
+            share.setClipData(ClipData.newRawUri(zipFile.getName(), uri));
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(share, getString(R.string.share_zip_chooser_fmt, count, zipFile.getName()));
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(chooser);
+        } catch (Exception e) {
+            Toast.makeText(this, getString(R.string.toast_export_failed_fmt, e.getMessage()), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void shareExportFile(File file, boolean probeJson) {

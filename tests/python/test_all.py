@@ -745,6 +745,7 @@ const api = new Function(coreMatch[1] + `
     parseLocalTs, localDayKey, localWeekKey, extractProbeDtcs, calcDistanceKm,
     assignOdometerAnchors, filterByRange, classifyRecurrence, buildPeriodReport,
     aggregateChartBuckets, buildPeriodMarkdown,
+    isValidIsoDateStr, buildCareBackup, validateAndMergeCareBackup,
   };
 `)();
 
@@ -838,6 +839,51 @@ assert.ok(md.includes('OBD 区间健康汇总报告'));
 assert.ok(md.includes('P0301'));
 assert.ok(md.includes('oil_c'));
 assert.ok(md.includes('98 RON'));
+
+// 8) 养车备份 JSON 严格校验、合并（保留较新）与覆盖模式
+assert.strictEqual(api.isValidIsoDateStr('2026-12-19'), true);
+assert.strictEqual(api.isValidIsoDateStr('2026-02-30'), false);
+const bk = api.buildCareBackup({
+  carName: 'Demo Car',
+  manualOdo: 40000,
+  maint: {
+    oil: { lastDate: '2026-12-01', lastKm: 39000, note: '0W-20' },
+    evil_key: { lastDate: '2026-12-01', lastKm: 100, note: 'ignored' },
+  },
+  notes: [{ date: '2026-12-10', cat: 'fuel', note: '98 RON' }],
+}, '2026-12-19T08:00:00');
+assert.strictEqual(bk.app, 'obd-ble-blackbox');
+assert.strictEqual(bk.maint, undefined);
+assert.ok(bk.data.maint.oil && !bk.data.maint.evil_key);
+assert.strictEqual(api.validateAndMergeCareBackup('{"voltage":"12.4V"}', {}, 'merge').ok, false);
+assert.strictEqual(api.validateAndMergeCareBackup('x'.repeat(600000), {}, 'merge').error, 'too_large');
+assert.strictEqual(api.validateAndMergeCareBackup(JSON.stringify({ app: 'obd-ble-blackbox', type: 'care_backup', version: 1, data: { maint: { oil: { lastDate: '2026-02-30', lastKm: 1000 } } } }), {}, 'merge').ok, false);
+const merged = api.validateAndMergeCareBackup(JSON.stringify(bk), {
+  carName: '',
+  manualOdo: null,
+  maint: { oil: { lastDate: '2026-10-01', lastKm: 35000, note: 'old' } },
+  notes: [
+    { date: '2026-12-10', cat: 'fuel', note: '98 RON' },
+    { date: '2026-11-01', cat: 'svc', note: 'wash' },
+  ],
+}, 'merge');
+assert.strictEqual(merged.ok, true);
+assert.strictEqual(merged.merged.maint.oil.lastDate, '2026-12-01');
+assert.strictEqual(merged.merged.notes.length, 2);
+const replaced = api.validateAndMergeCareBackup(JSON.stringify(bk), {
+  carName: 'Old Car',
+  manualOdo: 12345,
+  maint: {},
+  notes: [{ date: '2020-01-01', cat: 'svc', note: 'gone' }],
+}, 'replace');
+assert.strictEqual(replaced.ok, true);
+assert.strictEqual(replaced.merged.carName, 'Demo Car');
+assert.strictEqual(replaced.merged.notes.length, 1);
+
+// 9) 三端懒加载源码契约检查
+assert.ok(html.includes('dehydrateOtherTrips(tripId)'));
+assert.ok(html.includes("MODE === 'android'") && html.includes('window.AndroidOBD.readTrip(t.name)'));
+assert.ok(html.includes('localFileHandles.set(t.id, f)'));
 console.log('NODE_PURE_CORE_OK');
 """
         proc = subprocess.run(

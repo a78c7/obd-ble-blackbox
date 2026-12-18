@@ -166,6 +166,8 @@ main#view{padding:16px 0 36px}
 .note-banner{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:9px 12px;font-size:12px;color:var(--sub);margin-bottom:10px;line-height:1.5}
 .care-strip{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
 .summary-foot{font-size:11.5px;color:var(--muted);margin-top:10px;padding-top:9px;border-top:1px solid var(--line-soft);line-height:1.55}
+.backup-box{margin-top:10px;padding:10px 12px;border:1px dashed #93c5fd;border-radius:12px;background:#f8fbff;display:flex;flex-direction:column;gap:8px}
+.backup-box textarea{width:100%;min-height:110px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;background:#fff;color:var(--ink)}
 .empty-range{text-align:center;padding:24px 16px;color:var(--muted);font-size:13px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:9px 15px;border-radius:999px;font-size:12.5px;font-weight:700;z-index:90;box-shadow:0 8px 20px rgba(15,23,42,.25)}
 @media(max-width:780px){
@@ -214,6 +216,7 @@ main#view{padding:16px 0 36px}
 </div>
 <input id="filePick" type="file" multiple accept=".csv,.json,text/csv,application/json" hidden>
 <input id="dirPick" type="file" webkitdirectory multiple hidden>
+<input id="carePick" type="file" accept=".json,application/json" hidden>
 <div id="toast" hidden></div>
 
 <script>
@@ -304,6 +307,24 @@ const I18N = {
     retry_btn: '重试',
     no_chart_data: '该区间暂无此项数据',
     trunc_warn: '服务端历史文件较多，当前已按最新 2,000 份摘要加载。',
+    care_export: '导出备份',
+    care_import: '导入恢复',
+    care_paste_toggle: '粘贴 JSON 恢复',
+    care_exported_toast: '已导出养车备份 JSON',
+    care_copied_toast: '已复制养车备份 JSON（可粘贴到备忘录或微信收藏保存）',
+    care_export_hint: '可将下方 JSON 复制保存到备忘录或文件，换手机或清理缓存后可粘贴恢复：',
+    care_import_hint: '请粘贴之前导出的养车备份 JSON（仅接收本应用 care_backup v1 格式）：',
+    care_preview_fmt: '校验通过：发现 {m} 项保养记录、{n} 条养车日记（车辆：{c}）',
+    care_merge: '合并导入（保留较新）',
+    care_replace: '覆盖导入',
+    care_merged_toast: '已合并恢复养车备份',
+    care_replaced_toast: '已覆盖恢复养车备份',
+    care_err_too_large: '备份文件过大（超过 512 KB），已拒绝导入',
+    care_err_bad_json: 'JSON 格式无效，请确认内容完整',
+    care_err_bad_format: '不是合法的 OBD 养车备份文件（需 care_backup v1 格式）',
+    care_err_empty: '备份中未包含有效的车辆、保养或记录内容',
+    care_parse_btn: '校验并预览',
+    care_copy_btn: '复制 JSON',
   },
   en: {
     brand: 'OBD Blackbox Viewer',
@@ -387,6 +408,24 @@ const I18N = {
     retry_btn: 'Retry',
     no_chart_data: 'No data in this window',
     trunc_warn: 'Server has >2,000 records; showing latest 2,000 summaries.',
+    care_export: 'Export Backup',
+    care_import: 'Import Backup',
+    care_paste_toggle: 'Paste JSON',
+    care_exported_toast: 'Care backup JSON exported',
+    care_copied_toast: 'Care backup JSON copied to clipboard',
+    care_export_hint: 'Copy & save the JSON below to restore later across browsers or devices:',
+    care_import_hint: 'Paste a previously exported care_backup v1 JSON below:',
+    care_preview_fmt: 'Valid backup: {m} maintenance item(s), {n} log entry(ies) (vehicle: {c})',
+    care_merge: 'Merge (keep newer)',
+    care_replace: 'Overwrite',
+    care_merged_toast: 'Care backup merged',
+    care_replaced_toast: 'Care backup restored (overwrite)',
+    care_err_too_large: 'Backup exceeds 512 KB limit and was rejected',
+    care_err_bad_json: 'Invalid JSON content',
+    care_err_bad_format: 'Not a valid OBD care_backup v1 file',
+    care_err_empty: 'Backup contains no valid vehicle, maintenance, or log entries',
+    care_parse_btn: 'Validate & Preview',
+    care_copy_btn: 'Copy JSON',
   }
 };
 
@@ -1073,6 +1112,152 @@ function buildPeriodMarkdown(report, meta, langCode) {
   lines.push(zh ? '_由 obd-ble-blackbox 本地纯只读生成（未上传云端）。_' : '_Generated locally (read-only) by obd-ble-blackbox._');
   return lines.join('\n');
 }
+
+const ALLOWED_MAINT_IDS = ['oil', 'spark', 'brake', 'filter', 'tires', 'atf'];
+const MAX_CARE_BACKUP_BYTES = 512 * 1024;
+const MAX_CARE_NOTES = 500;
+
+function isValidIsoDateStr(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (y < 1990 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(y, mo - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+}
+
+function buildCareBackup(storeObj, exportedAt) {
+  const s = storeObj || {};
+  const maint = {};
+  if (s.maint && typeof s.maint === 'object') {
+    for (const id of ALLOWED_MAINT_IDS) {
+      const r = s.maint[id];
+      if (!r || typeof r !== 'object') continue;
+      if (!isValidIsoDateStr(r.lastDate)) continue;
+      const km = num(r.lastKm);
+      if (km == null || km < 0 || km > 999999) continue;
+      maint[id] = {
+        lastDate: r.lastDate,
+        lastKm: Math.round(km),
+        note: String(r.note || '').trim().slice(0, 60),
+      };
+    }
+  }
+  const notes = [];
+  if (Array.isArray(s.notes)) {
+    for (const n of s.notes.slice(0, MAX_CARE_NOTES)) {
+      if (!n || typeof n !== 'object') continue;
+      if (!isValidIsoDateStr(n.date)) continue;
+      const cat = (n.cat === 'fuel' || n.cat === 'svc') ? n.cat : '';
+      const txt = String(n.note || '').trim().slice(0, 80);
+      if (!cat || !txt) continue;
+      notes.push({ date: n.date, cat, note: txt });
+    }
+  }
+  const mo = num(s.manualOdo);
+  return {
+    app: 'obd-ble-blackbox',
+    type: 'care_backup',
+    version: 1,
+    exported_at: String(exportedAt || ''),
+    data: {
+      carName: String(s.carName || '').trim().slice(0, 40),
+      manualOdo: (mo != null && mo >= 0 && mo <= 999999) ? Math.round(mo) : null,
+      maint,
+      notes,
+    },
+  };
+}
+
+function validateAndMergeCareBackup(rawText, currentStore, mode) {
+  const text = String(rawText || '');
+  if (!text.trim()) return { ok: false, error: 'bad_json' };
+  if (text.length > MAX_CARE_BACKUP_BYTES) return { ok: false, error: 'too_large' };
+  let obj;
+  try { obj = JSON.parse(text); } catch (_) { return { ok: false, error: 'bad_json' }; }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'bad_format' };
+  if (obj.app !== 'obd-ble-blackbox' || obj.type !== 'care_backup' || obj.version !== 1) {
+    return { ok: false, error: 'bad_format' };
+  }
+  if (!obj.data || typeof obj.data !== 'object' || Array.isArray(obj.data)) {
+    return { ok: false, error: 'bad_format' };
+  }
+  const d = obj.data;
+  const carName = typeof d.carName === 'string' ? d.carName.trim().slice(0, 40) : '';
+  let manualOdo = null;
+  if (d.manualOdo != null && d.manualOdo !== '') {
+    const mo = num(d.manualOdo);
+    if (mo == null || mo < 0 || mo > 999999) return { ok: false, error: 'bad_format' };
+    manualOdo = Math.round(mo);
+  }
+  const maint = {};
+  if (d.maint != null) {
+    if (typeof d.maint !== 'object' || Array.isArray(d.maint)) return { ok: false, error: 'bad_format' };
+    for (const [k, v] of Object.entries(d.maint)) {
+      if (!ALLOWED_MAINT_IDS.includes(k)) continue;
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return { ok: false, error: 'bad_format' };
+      if (!isValidIsoDateStr(v.lastDate)) return { ok: false, error: 'bad_format' };
+      const km = num(v.lastKm);
+      if (km == null || km < 0 || km > 999999) return { ok: false, error: 'bad_format' };
+      maint[k] = {
+        lastDate: v.lastDate,
+        lastKm: Math.round(km),
+        note: typeof v.note === 'string' ? v.note.trim().slice(0, 60) : '',
+      };
+    }
+  }
+  const notes = [];
+  if (d.notes != null) {
+    if (!Array.isArray(d.notes) || d.notes.length > MAX_CARE_NOTES) return { ok: false, error: 'bad_format' };
+    for (const n of d.notes) {
+      if (!n || typeof n !== 'object' || Array.isArray(n)) return { ok: false, error: 'bad_format' };
+      if (!isValidIsoDateStr(n.date)) return { ok: false, error: 'bad_format' };
+      if (n.cat !== 'fuel' && n.cat !== 'svc') return { ok: false, error: 'bad_format' };
+      const txt = typeof n.note === 'string' ? n.note.trim().slice(0, 80) : '';
+      if (!txt) return { ok: false, error: 'bad_format' };
+      notes.push({ date: n.date, cat: n.cat, note: txt });
+    }
+  }
+  const maintCount = Object.keys(maint).length;
+  const notesCount = notes.length;
+  if (!carName && manualOdo == null && maintCount === 0 && notesCount === 0) {
+    return { ok: false, error: 'empty' };
+  }
+  const cur = currentStore || { carName: '', manualOdo: null, maint: {}, notes: [] };
+  let merged;
+  if (mode === 'replace') {
+    merged = {
+      carName,
+      manualOdo,
+      maint,
+      notes: notes.sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_CARE_NOTES),
+    };
+  } else {
+    const outMaint = { ...(cur.maint || {}) };
+    for (const [id, rec] of Object.entries(maint)) {
+      const prev = outMaint[id];
+      if (!prev || rec.lastDate > prev.lastDate || (rec.lastDate === prev.lastDate && rec.lastKm >= (prev.lastKm || 0))) {
+        outMaint[id] = rec;
+      }
+    }
+    const seen = new Set();
+    const outNotes = [];
+    for (const n of [...(cur.notes || []), ...notes]) {
+      const key = `${n.date}|${n.cat}|${n.note}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      outNotes.push(n);
+    }
+    outNotes.sort((a, b) => b.date.localeCompare(a.date));
+    merged = {
+      carName: (cur.carName && cur.carName.trim()) ? cur.carName : carName,
+      manualOdo: cur.manualOdo != null ? cur.manualOdo : manualOdo,
+      maint: outMaint,
+      notes: outNotes.slice(0, MAX_CARE_NOTES),
+    };
+  }
+  return { ok: true, parsed: { carName, manualOdo, maint, notes }, summary: { maintCount, notesCount }, merged };
+}
 /* === PURE_CORE_END === */
 const todayIso = () => new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 
@@ -1145,6 +1330,11 @@ let state = {
   proPicked: ['rpm','boost_bar','coolant_c','oil_c'],
   zoomSpan: null,
   editingMaintId: null,
+  careBackupBox: '', // '' | 'export' | 'import'
+  careBackupText: '',
+  careBackupErr: '',
+  pendingCareRaw: '',
+  pendingCarePreview: null,
   rangeInitialized: false,
   range: {
     mode: 'time',
@@ -1938,19 +2128,41 @@ function renderHome() {
   bindDropzone();
 }
 
+const localFileHandles = new Map();
+function dehydrateOtherTrips(keepId) {
+  for (let i = 0; i < state.trips.length; i++) {
+    const x = state.trips[i];
+    if (x.id === keepId || x.rows == null) continue;
+    if (MODE === 'server' || MODE === 'android' || localFileHandles.has(x.id)) {
+      state.trips[i] = { ...x, rows: null, summaryOnly: true };
+    }
+  }
+}
+
 async function ensureTripLoaded(tripId) {
   const t = state.trips.find(x => x.id === tripId);
   if (!t || (!t.summaryOnly && Array.isArray(t.rows) && t.rows.length)) return;
-  if (MODE !== 'server') return;
   if (state.loadingTripId === tripId) return;
   state.loadingTripId = tripId;
   state.tripLoadErr = '';
   try {
-    const txt = await (await serverFetch('trip/' + encodeURIComponent(t.name))).text();
+    let txt = '';
+    if (MODE === 'server') {
+      txt = await (await serverFetch('trip/' + encodeURIComponent(t.name))).text();
+    } else if (MODE === 'android') {
+      await new Promise(r => setTimeout(r, 0));
+      txt = window.AndroidOBD.readTrip(t.name);
+    } else {
+      const fh = localFileHandles.get(t.id);
+      if (!fh) throw new Error('missing');
+      txt = await fh.text();
+    }
+    if (!txt) throw new Error('empty');
     const parsed = parseCsvText(t.name, txt);
     if (!parsed) throw new Error('empty');
     const idx = state.trips.findIndex(x => x.id === tripId);
     if (idx >= 0) state.trips[idx] = parsed;
+    dehydrateOtherTrips(tripId);
     state.loadingTripId = null;
   } catch (e) {
     state.loadingTripId = null;
@@ -2233,7 +2445,42 @@ function renderTrend() {
     ${winListHtml}
 
     <section class="card" id="maintSec">
-      <div class="card-head"><div><h2>${esc(T('maint_h'))}</h2><div class="sub">${esc(T('maint_sub'))}</div></div></div>
+      <div class="card-head">
+        <div><h2>${esc(T('maint_h'))}</h2><div class="sub">${esc(T('maint_sub'))}</div></div>
+        <div class="pills">
+          <button type="button" class="btn sm soft" id="btnExportCare">${esc(T('care_export'))}</button>
+          <button type="button" class="btn sm" id="btnImportCare">${esc(T('care_import'))}</button>
+          ${MODE !== 'android' ? `<button type="button" class="btn sm" id="btnPasteCare">${esc(T('care_paste_toggle'))}</button>` : ''}
+        </div>
+      </div>
+      ${state.careBackupBox === 'export' ? `
+        <div class="backup-box">
+          <div class="sub">${esc(T('care_export_hint'))}</div>
+          <textarea id="careExportTa" readonly>${esc(state.careBackupText)}</textarea>
+          <div class="pills">
+            <button type="button" class="btn sm primary" id="btnCopyCareJson">${esc(T('care_copy_btn'))}</button>
+            <button type="button" class="btn sm" id="btnCloseCareBox">${esc(T('btn_cancel'))}</button>
+          </div>
+        </div>` : ''}
+      ${state.careBackupBox === 'import' ? `
+        <div class="backup-box">
+          <div class="sub">${esc(T('care_import_hint'))}</div>
+          <textarea id="careImportTa" placeholder='{"app":"obd-ble-blackbox","type":"care_backup","version":1,"data":{...}}'>${esc(state.pendingCareRaw)}</textarea>
+          ${state.careBackupErr ? `<div style="color:#dc2626;font-size:12px">${esc(state.careBackupErr)}</div>` : ''}
+          <div class="pills">
+            <button type="button" class="btn sm primary" id="btnValidateCareJson">${esc(T('care_parse_btn'))}</button>
+            <button type="button" class="btn sm" id="btnCloseCareBox">${esc(T('btn_cancel'))}</button>
+          </div>
+        </div>` : ''}
+      ${state.pendingCarePreview ? `
+        <div class="backup-box">
+          <div style="font-size:12.5px;font-weight:700;color:var(--ok-fg)">${esc(T('care_preview_fmt').replace('{m}', String(state.pendingCarePreview.maintCount)).replace('{n}', String(state.pendingCarePreview.notesCount)).replace('{c}', state.pendingCarePreview.carName || '—'))}</div>
+          <div class="pills">
+            <button type="button" class="btn sm primary" id="btnApplyCareMerge">${esc(T('care_merge'))}</button>
+            <button type="button" class="btn sm danger" id="btnApplyCareReplace">${esc(T('care_replace'))}</button>
+            <button type="button" class="btn sm" id="btnCancelCarePreview">${esc(T('btn_cancel'))}</button>
+          </div>
+        </div>` : ''}
       <form id="carForm" class="car-bar">
         <input name="carName" maxlength="40" value="${esc(store.carName || '')}" placeholder="${esc(T('car_name_ph'))}">
         <input name="manualOdo" type="number" min="0" max="999999" value="${esc(odo != null ? Math.round(odo) : '')}" placeholder="${esc(T('car_odo_ph'))}">
@@ -2322,6 +2569,93 @@ function renderTrend() {
     const md = buildPeriodMarkdown(report, meta, lang);
     copyText(md).then(() => showToast(T('copied_md'))).catch(() => showToast(T('copy_fail')));
   };
+  const expCare = document.getElementById('btnExportCare');
+  if (expCare) expCare.onclick = () => {
+    const jsonStr = JSON.stringify(buildCareBackup(store, todayIso() + 'T' + new Date().toTimeString().slice(0, 8)), null, 2);
+    state.careBackupText = jsonStr;
+    state.pendingCarePreview = null;
+    state.careBackupErr = '';
+    if (MODE === 'android') {
+      state.careBackupBox = 'export';
+      copyText(jsonStr).then(() => showToast(T('care_copied_toast'))).catch(() => {});
+      renderTrend();
+      return;
+    }
+    try {
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `obd-care-backup-${todayIso()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(T('care_exported_toast'));
+    } catch (_) {
+      state.careBackupBox = 'export';
+      renderTrend();
+    }
+  };
+  const impCare = document.getElementById('btnImportCare');
+  if (impCare) impCare.onclick = () => {
+    state.careBackupErr = '';
+    if (MODE === 'android') {
+      state.careBackupBox = 'import';
+      renderTrend();
+      return;
+    }
+    document.getElementById('carePick').click();
+  };
+  const pasteCare = document.getElementById('btnPasteCare');
+  if (pasteCare) pasteCare.onclick = () => {
+    state.careBackupBox = state.careBackupBox === 'import' ? '' : 'import';
+    state.careBackupErr = '';
+    renderTrend();
+  };
+  const copyCareJson = document.getElementById('btnCopyCareJson');
+  if (copyCareJson) copyCareJson.onclick = () => copyText(state.careBackupText).then(() => showToast(T('care_copied_toast'))).catch(() => showToast(T('copy_fail')));
+  const closeCareBox = document.getElementById('btnCloseCareBox');
+  if (closeCareBox) closeCareBox.onclick = () => { state.careBackupBox = ''; state.careBackupErr = ''; renderTrend(); };
+  const valCareJson = document.getElementById('btnValidateCareJson');
+  if (valCareJson) valCareJson.onclick = () => {
+    const raw = document.getElementById('careImportTa')?.value || '';
+    state.pendingCareRaw = raw;
+    const res = validateAndMergeCareBackup(raw, store, 'merge');
+    if (!res.ok) {
+      state.pendingCarePreview = null;
+      state.careBackupErr = T('care_err_' + res.error);
+      renderTrend();
+      return;
+    }
+    state.careBackupErr = '';
+    state.careBackupBox = '';
+    state.pendingCarePreview = { ...res.summary, carName: res.parsed.carName };
+    renderTrend();
+  };
+  const applyCare = mode => {
+    const res = validateAndMergeCareBackup(state.pendingCareRaw, store, mode);
+    if (!res.ok) {
+      state.careBackupErr = T('care_err_' + res.error);
+      state.pendingCarePreview = null;
+      renderTrend();
+      return;
+    }
+    store = res.merged;
+    saveStore(store);
+    state.pendingCareRaw = '';
+    state.pendingCarePreview = null;
+    state.careBackupBox = '';
+    state.careBackupErr = '';
+    showToast(T(mode === 'replace' ? 'care_replaced_toast' : 'care_merged_toast'));
+    render();
+  };
+  const mergeBtn = document.getElementById('btnApplyCareMerge');
+  if (mergeBtn) mergeBtn.onclick = () => applyCare('merge');
+  const repBtn = document.getElementById('btnApplyCareReplace');
+  if (repBtn) repBtn.onclick = () => applyCare('replace');
+  const cancelPrev = document.getElementById('btnCancelCarePreview');
+  if (cancelPrev) cancelPrev.onclick = () => { state.pendingCarePreview = null; state.pendingCareRaw = ''; renderTrend(); };
   const applyBtn = document.getElementById('btnApplyRange');
   if (applyBtn) applyBtn.onclick = () => {
     if (state.range.mode === 'time') {
@@ -2376,7 +2710,14 @@ function ingestFiles(fileList) {
   Promise.all(files.map(f => f.text().then(txt => {
     if (/\.csv$/i.test(f.name)) {
       const t = parseCsvText(f.name, txt);
-      if (t) { state.trips = state.trips.filter(x => x.id !== t.id); state.trips.push(t); loaded++; }
+      if (t) {
+        // 仅保留摘要与 File 句柄，点进「行程详情」再按需重读完整 rows
+        localFileHandles.set(t.id, f);
+        const slim = { ...t, rows: null, summaryOnly: true };
+        state.trips = state.trips.filter(x => x.id !== slim.id);
+        state.trips.push(slim);
+        loaded++;
+      }
     } else if (/\.json$/i.test(f.name)) {
       const p = parseProbeText(f.name, txt);
       if (p) { state.probes = state.probes.filter(x => x.name !== p.name); state.probes.push(p); loaded++; }
@@ -2425,7 +2766,10 @@ function loadFromAndroid() {
     state.probes = [];
     for (const fn of trips) {
       const txt = window.AndroidOBD.readTrip(fn);
-      if (txt) { const t = parseCsvText(fn, txt); if (t) state.trips.push(t); }
+      if (txt) {
+        const t = parseCsvText(fn, txt);
+        if (t) state.trips.push({ ...t, rows: null, summaryOnly: true });
+      }
     }
     for (const fn of probes) {
       const txt = window.AndroidOBD.readProbe(fn);
@@ -2482,16 +2826,46 @@ function bindDropzone() {
   if (fBtn) fBtn.onclick = () => document.getElementById('filePick').click();
   if (dBtn) dBtn.onclick = () => document.getElementById('dirPick').click();
   if (mBtn) mBtn.onclick = loadDemoData;
-  if (cBtn) cBtn.onclick = () => { state.trips = []; state.probes = []; state.activeTripId = null; state.rangeInitialized = false; render(); };
+  if (cBtn) cBtn.onclick = () => { localFileHandles.clear(); state.trips = []; state.probes = []; state.activeTripId = null; state.rangeInitialized = false; render(); };
 }
 
 /* ==================== 全局事件代理 ==================== */
 document.getElementById('filePick').onchange = e => { ingestFiles(e.target.files); e.target.value = ''; };
 document.getElementById('dirPick').onchange = e => { ingestFiles(e.target.files); e.target.value = ''; };
+document.getElementById('carePick').onchange = e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (f.size > MAX_CARE_BACKUP_BYTES) {
+    state.careBackupErr = T('care_err_too_large');
+    state.careBackupBox = 'import';
+    state.pendingCarePreview = null;
+    renderTrend();
+    return;
+  }
+  f.text().then(raw => {
+    state.pendingCareRaw = raw;
+    const res = validateAndMergeCareBackup(raw, store, 'merge');
+    if (!res.ok) {
+      state.pendingCarePreview = null;
+      state.careBackupErr = T('care_err_' + res.error);
+      state.careBackupBox = 'import';
+    } else {
+      state.careBackupErr = '';
+      state.careBackupBox = '';
+      state.pendingCarePreview = { ...res.summary, carName: res.parsed.carName };
+    }
+    renderTrend();
+  }).catch(() => {
+    state.careBackupErr = T('care_err_bad_json');
+    state.careBackupBox = 'import';
+    renderTrend();
+  });
+};
 document.getElementById('btnAddFiles').onclick = () => document.getElementById('filePick').click();
 document.getElementById('btnLang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; render(); };
 document.getElementById('btnAppBack').onclick = () => { try { window.AndroidOBD.close(); } catch(_) {} };
-document.getElementById('btnLogout').onclick = () => { localStorage.removeItem(TOKEN_KEY); state.trips = []; state.probes = []; state.activeTripId = null; state.rangeInitialized = false; document.getElementById('app').hidden = true; document.getElementById('loginBox').hidden = false; };
+document.getElementById('btnLogout').onclick = () => { localStorage.removeItem(TOKEN_KEY); localFileHandles.clear(); state.trips = []; state.probes = []; state.activeTripId = null; state.rangeInitialized = false; document.getElementById('app').hidden = true; document.getElementById('loginBox').hidden = false; };
 document.getElementById('loginForm').onsubmit = e => {
   e.preventDefault();
   localStorage.setItem(TOKEN_KEY, document.getElementById('tokenInput').value.trim());
