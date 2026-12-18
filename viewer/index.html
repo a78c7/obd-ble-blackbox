@@ -134,11 +134,46 @@ main#view{padding:16px 0 36px}
 .inline-form input,.inline-form select,.car-bar input{padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;background:#fff;color:var(--ink)}
 .car-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;padding:10px 12px;background:#f8fafc;border:1px solid var(--line-soft);border-radius:10px}
 .event-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border:1px solid var(--line-soft);border-radius:10px;background:#fbfdff;font-size:12.5px}
+.filter-bar{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow);margin-bottom:14px;display:flex;flex-direction:column;gap:10px}
+.filter-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.seg{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px}
+.seg button{border:none;background:transparent;color:var(--sub);font-size:12px;font-weight:700;padding:5px 10px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.seg button.active{background:#fff;color:var(--brand);box-shadow:0 1px 3px rgba(15,23,42,.08)}
+.filter-select{padding:5px 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:var(--ink);font-size:12px;font-weight:700}
+.custom-range{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.custom-range input{padding:5px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:var(--ink);font-size:12px;width:auto}
+.custom-range input[type="number"]{width:105px}
+.period-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.pkpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
+.pkpi-label{font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px}
+.pkpi-val{font-size:20px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.2}
+.pkpi-val small{font-size:11px;color:var(--muted);margin-left:3px;font-weight:600}
+.pkpi-sub{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.35}
+.pill.persistent{background:var(--alert-bg);border-color:var(--alert-bd);color:var(--alert-fg)}
+.pill.occasional{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--warn-fg)}
+.pill.recovered{background:var(--ok-bg);border-color:var(--ok-bd);color:var(--ok-fg)}
+.pill.muted{background:#f1f5f9;border-color:#e2e8f0;color:#64748b}
+.issue-table{display:flex;flex-direction:column;gap:8px}
+.issue-row{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(90px,.65fr) minmax(110px,.8fr) minmax(90px,.6fr) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:12px;background:#fbfdff}
+.issue-row.alert{border-color:var(--alert-bd);background:#fffafa}
+.issue-row.warn{border-color:var(--warn-bd);background:#fffdf5}
+.issue-row.recovered{border-color:var(--ok-bd);background:#f7fef9}
+.issue-title{font-size:13px;font-weight:800;color:var(--ink)}
+.issue-desc{font-size:11.5px;color:var(--sub);margin-top:3px;line-height:1.45}
+.issue-cell{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;line-height:1.35}
+.issue-cell b{color:var(--ink);font-size:12.5px}
+.issue-meta{font-size:11px;color:var(--muted)}
+.note-banner{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:9px 12px;font-size:12px;color:var(--sub);margin-bottom:10px;line-height:1.5}
+.care-strip{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.summary-foot{font-size:11.5px;color:var(--muted);margin-top:10px;padding-top:9px;border-top:1px solid var(--line-soft);line-height:1.55}
+.empty-range{text-align:center;padding:24px 16px;color:var(--muted);font-size:13px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:9px 15px;border-radius:999px;font-size:12.5px;font-weight:700;z-index:90;box-shadow:0 8px 20px rgba(15,23,42,.25)}
 @media(max-width:780px){
-  .hero-kpis,.vitals-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hero-kpis,.vitals-grid,.period-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .grid-2{grid-template-columns:1fr}
   .trip-row{grid-template-columns:1fr auto}
+  .issue-row{grid-template-columns:1fr auto;gap:6px 10px}
+  .issue-row .issue-span{grid-column:1 / -1}
   .hide-sm{display:none!important}
   .topbar nav{order:3;width:100%;justify-content:space-between;border-top:1px solid var(--line-soft);padding-top:5px}
   .nav-btn{flex:1;text-align:center;padding:6px 4px}
@@ -244,6 +279,31 @@ const I18N = {
     foot: 'OBD BLE Blackbox · 100% 本地只读解析 · 隐私数据不离机',
     login_title: 'OBD 行车档案', login_sub: '输入私有云 X-OBD-Token 登录（所有数据接口未鉴权静默 404）', login_btn: '进入档案',
     logout: '退出', add_csv: '+ 文件',
+    goto_report: '区间报告 →',
+    mode_time: '按时间', mode_km: '按里程',
+    r_1d: '近 1 天', r_7d: '近 7 天', r_30d: '近 30 天', r_all: '全部', r_custom: '自定义',
+    k_500: '近 500 km', k_1000: '近 1,000 km', k_5000: '近 5,000 km',
+    grp_label: '聚合', grp_auto: '自动', grp_trip: '逐趟', grp_day: '按日', grp_week: '按周',
+    odo_ecu: '表显里程 (ECU)', odo_manual: '手填里程校准', odo_est: '车速积分估算里程',
+    pk_trips: '区间行程', pk_dist: '累计里程', pk_dur: '累计时长 / 极速', pk_health: '共性健康概览',
+    rep_h: '区间共性问题与建议', rep_sub: '按问题去重统计频次 · 区分持续 / 偶发 / 已恢复 · 全绿自动隐藏',
+    copy_md: '复制 Markdown 报告', copied_md: '已复制 Markdown 汇总报告', copy_fail: '复制失败，请手动选区复制',
+    st_persistent: '持续', st_occasional: '偶发', st_recovered: '已恢复',
+    see_worst: '看最差那趟', see_latest: '看最近那趟',
+    no_issues_ok: '当前区间已上报指标全部健康，未发现重复异常',
+    skipped_cols: '本区间车辆未上报，已跳过：',
+    healthy_cols: '已上报正常项：',
+    care_in_range: '区间内养车记录：',
+    sample_low: '当前区间仅 {n} 趟行驶记录（不足 3 趟），暂不足以判断长期共性，以下仅列出已观察到的单次记录。',
+    no_ts_warn: '另有 {n} 趟历史文件缺少时间戳，仅在「全部」视图下展示。',
+    empty_range: '当前筛选区间内暂无行程或摸底记录',
+    back_all: '切回「全部」',
+    win_trips_h: '区间内行程清单',
+    loading_trip: '正在按需读取完整行程曲线...',
+    load_trip_fail: '读取完整 CSV 失败，请检查网络或 Token 后重试。',
+    retry_btn: '重试',
+    no_chart_data: '该区间暂无此项数据',
+    trunc_warn: '服务端历史文件较多，当前已按最新 2,000 份摘要加载。',
   },
   en: {
     brand: 'OBD Blackbox Viewer',
@@ -302,6 +362,31 @@ const I18N = {
     foot: 'OBD BLE Blackbox · 100% Local Read-Only Analysis · Data Never Leaves Your Device',
     login_title: 'OBD Blackbox Viewer', login_sub: 'Enter your private server X-OBD-Token', login_btn: 'Unlock',
     logout: 'Lock', add_csv: '+ Files',
+    goto_report: 'Period Report →',
+    mode_time: 'By Time', mode_km: 'By Distance',
+    r_1d: '1 Day', r_7d: '7 Days', r_30d: '30 Days', r_all: 'All', r_custom: 'Custom',
+    k_500: 'Last 500 km', k_1000: 'Last 1,000 km', k_5000: 'Last 5,000 km',
+    grp_label: 'Group', grp_auto: 'Auto', grp_trip: 'Trip', grp_day: 'Day', grp_week: 'Week',
+    odo_ecu: 'Odometer (ECU)', odo_manual: 'Manual Odo Calibrated', odo_est: 'Speed-Integrated Est.',
+    pk_trips: 'Trips in Window', pk_dist: 'Total Distance', pk_dur: 'Duration / Top Speed', pk_health: 'Health Summary',
+    rep_h: 'Recurring Issues & Advice', rep_sub: 'Grouped by issue · Persistent / Occasional / Recovered · Healthy items hidden',
+    copy_md: 'Copy Markdown Report', copied_md: 'Markdown summary copied', copy_fail: 'Copy failed',
+    st_persistent: 'Persistent', st_occasional: 'Occasional', st_recovered: 'Recovered',
+    see_worst: 'Worst Trip', see_latest: 'Latest Trip',
+    no_issues_ok: 'All reported metrics in this window look healthy with no recurring issues.',
+    skipped_cols: 'Not reported in this window (skipped): ',
+    healthy_cols: 'Healthy metrics: ',
+    care_in_range: 'Care logs in window: ',
+    sample_low: 'Only {n} driving trip(s) in this window (< 3). Not enough data to judge long-term recurrence; showing single-trip observations only.',
+    no_ts_warn: '{n} trip(s) lack timestamps and are only shown under "All".',
+    empty_range: 'No trips or probes match the selected range.',
+    back_all: 'Switch to "All"',
+    win_trips_h: 'Trips in Window',
+    loading_trip: 'Loading full trip waveform on demand...',
+    load_trip_fail: 'Failed to fetch full CSV. Please check connection and retry.',
+    retry_btn: 'Retry',
+    no_chart_data: 'No data in this window',
+    trunc_warn: 'Server has >2,000 records; showing latest 2,000 summaries.',
   }
 };
 
@@ -312,11 +397,683 @@ const LS_KEY = 'obd_blackbox_viewer_v1';
 const TOKEN_KEY = 'obd_blackbox_server_token';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* === PURE_CORE_START === */
 const num = v => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
-const fmt = (v, d = 1) => (v == null || !Number.isFinite(Number(v))) ? '—' : Number(v).toFixed(d);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const med = arr => { if (!arr.length) return null; const s = [...arr].sort((a,b)=>a-b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1]+s[m])/2; };
-const fmtDur = s => { if (s == null) return '—'; const m = Math.floor(s/60), r = Math.floor(s%60); return m > 0 ? `${m}m${String(r).padStart(2,'0')}s` : `${r}s`; };
+const mean = arr => arr.length ? arr.reduce((a,b)=>a+b,0) / arr.length : null;
+const pad2 = n => String(n).padStart(2, '0');
+const fmtDur = s => { if (s == null) return '—'; const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), r = Math.floor(s%60); return h > 0 ? `${h}h${pad2(m)}m` : (m > 0 ? `${m}m${pad2(r)}s` : `${r}s`); };
+
+function parseLocalTs(tsStr, fallbackName) {
+  const tryParse = s => {
+    const str = String(s || '').trim();
+    if (!str) return null;
+    if (/(Z|[+-]\d{2}:?\d{2})$/i.test(str)) {
+      const ms = Date.parse(str);
+      return Number.isFinite(ms) ? ms : null;
+    }
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m) {
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] || 0), Number(m[5] || 0), Number(m[6] || 0)).getTime();
+    }
+    return null;
+  };
+  let ms = tryParse(tsStr);
+  if (ms != null) return ms;
+  const fn = String(fallbackName || '');
+  const fm = fn.match(/(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})?/);
+  if (fm) {
+    return new Date(Number(fm[1]), Number(fm[2]) - 1, Number(fm[3]), Number(fm[4]), Number(fm[5]), Number(fm[6] || 0)).getTime();
+  }
+  return null;
+}
+
+function localDayKey(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+function localWeekKey(ms) {
+  const d = new Date(ms);
+  const dow = (d.getDay() + 6) % 7; // Monday = 0
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - dow);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+function fmtShortDateMs(ms) {
+  if (ms == null) return '—';
+  const d = new Date(ms);
+  return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+function dateInputToBounds(dayStr) {
+  const m = String(dayStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]) - 1, d = Number(m[3]);
+  return [new Date(y, mo, d, 0, 0, 0, 0).getTime(), new Date(y, mo, d, 23, 59, 59, 999).getTime()];
+}
+
+function decodeSaeDtc(hi, lo) {
+  const p = ['P', 'C', 'B', 'U'][(hi >> 6) & 0x03];
+  return `${p}${(hi >> 4) & 0x03}${(hi & 0x0F).toString(16).toUpperCase()}${lo.toString(16).toUpperCase().padStart(2, '0')}`;
+}
+
+function parseHexBytes(hexStr) {
+  const out = [];
+  for (let i = 0; i + 1 < hexStr.length; i += 2) out.push(parseInt(hexStr.slice(i, i + 2), 16));
+  return out;
+}
+
+function extractRawObd03Dtcs(raw) {
+  const txt = String(raw || '');
+  if (!txt || /NO DATA/i.test(txt)) return [];
+  const out = [];
+  for (const ln of txt.split(/[\r\n]+/)) {
+    const hx = ln.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+    if (hx.length < 7) continue;
+    const bodyHex = (hx.length % 2 === 1) ? hx.slice(3) : (hx.length >= 10 && (hx[0] === '0' || hx[0] === '1') ? hx.slice(8) : '');
+    if (!bodyHex || bodyHex.length % 2 !== 0) continue;
+    let b = parseHexBytes(bodyHex);
+    if (!b.length) continue;
+    if ((b[0] >> 4) === 0 && b[0] >= 1 && b[0] <= 7 && b.length >= 1 + b[0]) b = b.slice(1, 1 + b[0]);
+    if (b.length >= 4 && b[0] === 0x43) {
+      const body = ((b.length - 2) % 2 === 0) ? b.slice(2) : b.slice(1);
+      for (let i = 0; i + 1 < body.length; i += 2) {
+        if (body[i] !== 0 || body[i + 1] !== 0) out.push(decodeSaeDtc(body[i], body[i + 1]));
+      }
+    }
+  }
+  return out;
+}
+
+function extractRawUds1902Dtcs(raw) {
+  const txt = String(raw || '');
+  if (!txt || /NO DATA/i.test(txt)) return [];
+  const out = [];
+  let buf = [], totalLen = null;
+  for (const ln of txt.split(/[\r\n]+/)) {
+    const hx = ln.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+    if (hx.length < 7) continue;
+    const bodyHex = (hx.length % 2 === 1) ? hx.slice(3) : (hx.length >= 10 && (hx[0] === '0' || hx[0] === '1') ? hx.slice(8) : '');
+    if (!bodyHex || bodyHex.length % 2 !== 0) continue;
+    const b = parseHexBytes(bodyHex);
+    if (!b.length) continue;
+    const pci = (b[0] >> 4) & 0x0F;
+    if (pci === 0 && b[0] >= 1 && b[0] <= 7 && b.length >= 1 + b[0]) {
+      const sf = b.slice(1, 1 + b[0]);
+      if (sf.length >= 3 && sf[0] === 0x7F && sf[2] === 0x78) continue;
+      buf = sf; totalLen = sf.length; break;
+    } else if (pci === 1 && b.length >= 2) {
+      totalLen = ((b[0] & 0x0F) << 8) | b[1];
+      buf.push(...b.slice(2));
+    } else if (pci === 2) {
+      buf.push(...b.slice(1));
+    }
+  }
+  const payload = totalLen != null ? buf.slice(0, totalLen) : buf;
+  if (payload.length >= 7 && payload[0] === 0x59 && payload[1] === 0x02) {
+    for (let i = 3; i + 3 < payload.length; i += 4) {
+      if (payload[i] || payload[i + 1] || payload[i + 2]) out.push(decodeSaeDtc(payload[i], payload[i + 1]));
+    }
+  }
+  return out;
+}
+
+function extractProbeDtcs(obj) {
+  const seen = [];
+  const add = c => {
+    const code = String(c || '').trim().toUpperCase();
+    if (code && code !== 'P0000' && !seen.includes(code)) seen.push(code);
+  };
+  const ecus = {};
+  if (obj.ecus && typeof obj.ecus === 'object') Object.assign(ecus, obj.ecus);
+  for (const k of ['engine_7E0', 'tcu_7E1']) if (obj[k] && typeof obj[k] === 'object' && !ecus[k]) ecus[k] = obj[k];
+  for (const ecu of Object.values(ecus)) {
+    if (!ecu || typeof ecu !== 'object') continue;
+    if (Array.isArray(ecu.uds_dtcs)) for (const d of ecu.uds_dtcs) if (d && d.sae_code) add(d.sae_code);
+    if (typeof ecu.uds_active_dtc_raw === 'string') for (const c of extractRawUds1902Dtcs(ecu.uds_active_dtc_raw)) add(c);
+  }
+  if (Array.isArray(obj.dtcs)) for (const c of obj.dtcs) add(c);
+  if (obj.obd_dtcs && typeof obj.obd_dtcs === 'object') {
+    for (const grp of Object.values(obj.obd_dtcs)) if (Array.isArray(grp)) for (const c of grp) add(c);
+  }
+  if (typeof obj.obd_03_raw === 'string') for (const c of extractRawObd03Dtcs(obj.obd_03_raw)) add(c);
+  return seen;
+}
+
+function calcDistanceKm(rows) {
+  const hasAnySpeed = rows.some(r => r.speed_kmh != null && r.speed_kmh >= 0 && r.speed_kmh <= 350);
+  if (!hasAnySpeed) return null;
+  let dist = 0, any = false;
+  for (let i = 1; i < rows.length; i++) {
+    const dt = rows[i].t - rows[i - 1].t;
+    const sp0 = rows[i - 1].speed_kmh, sp1 = rows[i].speed_kmh;
+    if (dt > 0 && dt <= 5.0 && sp0 != null && sp1 != null && sp0 >= 0 && sp0 <= 350 && sp1 >= 0 && sp1 <= 350) {
+      dist += ((sp0 + sp1) * 0.5) * (dt / 3600.0);
+      any = true;
+    }
+  }
+  return any ? Number(dist.toFixed(2)) : 0;
+}
+
+function assignOdometerAnchors(tripsDesc, probesAsc, manualOdo) {
+  const tripMeta = new Map();
+  const odoProbes = probesAsc
+    .map(p => ({ ms: parseLocalTs(p.ts, p.name), odo: p.odometer }))
+    .filter(p => p.ms != null && p.odo != null);
+  const hasCsvOdo = tripsDesc.some(t => t.odo_end != null || t.odo_start != null);
+  let odoSource = 'integrated';
+  if (odoProbes.length || hasCsvOdo) odoSource = 'ecu';
+  else if (manualOdo != null && Number.isFinite(Number(manualOdo))) odoSource = 'manual';
+
+  // 从最新一趟往回累加车速积分里程（用于无表显里程或局部补齐）
+  let backCum = 0;
+  for (const t of tripsDesc) {
+    const ms = parseLocalTs(t.ts, t.name || t.id);
+    const dKm = t.distance_km != null ? Number(t.distance_km) : 0;
+    const backStart = backCum;
+    const backEnd = backCum + dKm;
+    backCum = backEnd;
+    let ecuOdo = t.odo_end != null ? Number(t.odo_end) : (t.odo_start != null ? Number(t.odo_start) : null);
+    if (ecuOdo == null && ms != null && odoProbes.length) {
+      let best = null, bestDiff = Infinity;
+      for (const op of odoProbes) {
+        const diff = Math.abs(op.ms - ms);
+        if (diff <= 7200000 && diff < bestDiff) { bestDiff = diff; best = op.odo; }
+      }
+      if (best != null) ecuOdo = Number(best);
+    }
+    tripMeta.set(t.id, { ms, dKm, backStart, backEnd, odoEnd: ecuOdo, odoStart: t.odo_start != null ? Number(t.odo_start) : null });
+  }
+
+  let anchorOdo = null;
+  if (odoSource === 'ecu') {
+    if (odoProbes.length) anchorOdo = Number(odoProbes[odoProbes.length - 1].odo);
+    else {
+      for (const t of tripsDesc) {
+        const m = tripMeta.get(t.id);
+        if (m.odoEnd != null) { anchorOdo = m.odoEnd; break; }
+      }
+    }
+  } else if (odoSource === 'manual') {
+    anchorOdo = Number(manualOdo);
+  }
+
+  if (anchorOdo != null) {
+    // 对无直采里程的趟次，用锚点减去倒序累计里程平滑估算
+    let refOdo = anchorOdo, refBack = 0;
+    for (const t of tripsDesc) {
+      const m = tripMeta.get(t.id);
+      if (m.odoEnd != null) { refOdo = m.odoEnd; refBack = m.backStart; }
+      else { m.odoEnd = Math.max(0, Number((refOdo - (m.backStart - refBack)).toFixed(1))); }
+      if (m.odoStart == null) m.odoStart = Math.max(0, Number((m.odoEnd - m.dKm).toFixed(1)));
+    }
+  }
+  return { odoSource, anchorOdo, tripMeta };
+}
+
+function filterByRange(tripsDesc, probesAsc, rangeCfg, manualOdo) {
+  const { odoSource, anchorOdo, tripMeta } = assignOdometerAnchors(tripsDesc, probesAsc, manualOdo);
+  const probeMs = p => parseLocalTs(p.ts, p.name);
+  const nowMs = Date.now();
+  const maxTripMs = tripsDesc.reduce((mx, t) => { const m = tripMeta.get(t.id).ms; return m != null && m > mx ? m : mx; }, 0);
+  const refEndMs = Math.max(nowMs, maxTripMs);
+  let noTsCount = 0;
+  for (const t of tripsDesc) if (tripMeta.get(t.id).ms == null) noTsCount++;
+
+  let trips = [], probes = [], prevTrips = [], prevProbes = [];
+  let label = '', startMs = null, endMs = null, prevLabel = '';
+
+  if (rangeCfg.mode === 'km') {
+    const preset = rangeCfg.kmPreset || '500';
+    if (preset === 'all') {
+      trips = [...tripsDesc];
+      probes = [...probesAsc];
+      label = 'ALL';
+    } else if (preset === 'custom' && (rangeCfg.kmMin != null || rangeCfg.kmMax != null)) {
+      let lo = rangeCfg.kmMin != null ? Number(rangeCfg.kmMin) : 0;
+      let hi = rangeCfg.kmMax != null ? Number(rangeCfg.kmMax) : Infinity;
+      if (lo > hi) { const tmp = lo; lo = hi; hi = tmp; }
+      trips = tripsDesc.filter(t => {
+        const m = tripMeta.get(t.id);
+        if (odoSource === 'integrated') return m.backEnd >= lo && m.backStart <= hi;
+        return m.odoEnd != null && m.odoEnd >= lo && m.odoStart <= hi;
+      });
+      const times = trips.map(t => tripMeta.get(t.id).ms).filter(v => v != null);
+      if (times.length) {
+        const loT = Math.min(...times) - 7200000, hiT = Math.max(...times) + 7200000;
+        probes = probesAsc.filter(p => { const pm = probeMs(p); return (p.odometer != null && odoSource !== 'integrated' && p.odometer >= lo && p.odometer <= hi) || (pm != null && pm >= loT && pm <= hiT); });
+      } else {
+        probes = probesAsc.filter(p => p.odometer != null && odoSource !== 'integrated' && p.odometer >= lo && p.odometer <= hi);
+      }
+      label = `${lo.toLocaleString()}–${hi === Infinity ? '∞' : hi.toLocaleString()} km`;
+    } else {
+      const winKm = Number(preset) || 500;
+      trips = tripsDesc.filter(t => {
+        const m = tripMeta.get(t.id);
+        return m.backStart < winKm;
+      });
+      const times = trips.map(t => tripMeta.get(t.id).ms).filter(v => v != null);
+      if (times.length) {
+        const loT = Math.min(...times) - 7200000, hiT = Math.max(...times) + 7200000;
+        probes = probesAsc.filter(p => { const pm = probeMs(p); return pm != null && pm >= loT && pm <= hiT; });
+      }
+      label = `≤ ${winKm.toLocaleString()} km`;
+    }
+    const tsList = trips.map(t => tripMeta.get(t.id).ms).filter(v => v != null);
+    if (tsList.length) { startMs = Math.min(...tsList); endMs = Math.max(...tsList); }
+  } else {
+    const preset = rangeCfg.timePreset || '30d';
+    if (preset === 'all') {
+      trips = [...tripsDesc];
+      probes = [...probesAsc];
+      const tsList = trips.map(t => tripMeta.get(t.id).ms).filter(v => v != null);
+      if (tsList.length) { startMs = Math.min(...tsList); endMs = Math.max(...tsList); }
+      label = 'ALL';
+    } else {
+      let spanMs = 30 * 86400000;
+      if (preset === 'custom') {
+        const b0 = dateInputToBounds(rangeCfg.startDate);
+        const b1 = dateInputToBounds(rangeCfg.endDate);
+        startMs = b0 ? b0[0] : (refEndMs - 30 * 86400000);
+        endMs = b1 ? b1[1] : refEndMs;
+        if (endMs < startMs) { const tmp = startMs; startMs = endMs; endMs = tmp; }
+        spanMs = Math.max(86400000, endMs - startMs + 1);
+        label = `${localDayKey(startMs)} ~ ${localDayKey(endMs)}`;
+      } else {
+        const days = preset === '1d' ? 1 : (preset === '7d' ? 7 : 30);
+        spanMs = days * 86400000;
+        const endDateObj = new Date(refEndMs);
+        endDateObj.setHours(23, 59, 59, 999);
+        endMs = endDateObj.getTime();
+        const startDateObj = new Date(endDateObj.getTime() - (days - 1) * 86400000);
+        startDateObj.setHours(0, 0, 0, 0);
+        startMs = startDateObj.getTime();
+        label = `${localDayKey(startMs)} ~ ${localDayKey(endMs)}`;
+      }
+      const pEnd = startMs - 1, pStart = pEnd - spanMs + 1;
+      prevLabel = `${localDayKey(pStart)} ~ ${localDayKey(pEnd)}`;
+      trips = tripsDesc.filter(t => { const ms = tripMeta.get(t.id).ms; return ms != null && ms >= startMs && ms <= endMs; });
+      probes = probesAsc.filter(p => { const ms = probeMs(p); return ms != null && ms >= startMs && ms <= endMs; });
+      prevTrips = tripsDesc.filter(t => { const ms = tripMeta.get(t.id).ms; return ms != null && ms >= pStart && ms <= pEnd; });
+      prevProbes = probesAsc.filter(p => { const ms = probeMs(p); return ms != null && ms >= pStart && ms <= pEnd; });
+    }
+  }
+  return {
+    trips, probes, prevTrips, prevProbes,
+    meta: { mode: rangeCfg.mode, odoSource, anchorOdo, label, prevLabel, startMs, endMs, noTsCount, tripMeta },
+  };
+}
+
+function classifyRecurrence(hitCount, recentHitCount, totalCount, recentWindow) {
+  if (hitCount <= 0) return 'none';
+  if (recentHitCount === 0 && totalCount >= recentWindow + 1) return 'recovered';
+  if (recentHitCount >= 1 && (hitCount >= 2 && (recentHitCount >= 2 || (hitCount / Math.max(1, totalCount)) >= 0.4))) return 'persistent';
+  return 'occasional';
+}
+
+function buildPeriodReport(filtered, notes, langCode) {
+  const zh = langCode === 'zh';
+  const tripsDesc = filtered.trips; // newest first
+  const probesAsc = filtered.probes; // oldest first
+  const tripMeta = filtered.meta.tripMeta;
+  const movingTrips = tripsDesc.filter(t => t.moving);
+  const stationaryCount = tripsDesc.length - movingTrips.length;
+  const totalDurS = tripsDesc.reduce((s, t) => s + (t.duration || 0), 0);
+  const knownDists = tripsDesc.map(t => t.distance_km).filter(v => v != null);
+  const totalDistKm = knownDists.length ? Number(knownDists.reduce((a, b) => a + b, 0).toFixed(1)) : null;
+  const maxTripKm = knownDists.length ? Math.max(...knownDists) : null;
+  const topSpeed = tripsDesc.reduce((m, t) => (t.peaks?.speed_kmh != null && t.peaks.speed_kmh > m ? t.peaks.speed_kmh : m), 0);
+  const daySet = new Set();
+  for (const t of tripsDesc) { const ms = tripMeta.get(t.id)?.ms; if (ms != null) daySet.add(localDayKey(ms)); }
+  for (const p of probesAsc) { const ms = parseLocalTs(p.ts, p.name); if (ms != null) daySet.add(localDayKey(ms)); }
+
+  const spanText = arr => {
+    const msList = arr.map(x => parseLocalTs(x.ts, x.name || x.id)).filter(v => v != null).sort((a, b) => a - b);
+    if (!msList.length) return '—';
+    const a = fmtShortDateMs(msList[0]), b = fmtShortDateMs(msList[msList.length - 1]);
+    return a === b ? a : `${a} → ${b}`;
+  };
+
+  const issues = [];
+  const healthyItems = [];
+  const missingCols = [];
+  const checkCol = col => tripsDesc.some(t => (t.availCols || []).includes(col) || (t.peaks && t.peaks[col] != null));
+  const checkPrevKnockRate = () => {
+    const pm = (filtered.prevTrips || []).filter(t => t.moving);
+    if (pm.length < 3 || movingTrips.length < 3) return null;
+    const prevHits = pm.filter(t => t.knock && t.knock.worst <= -3.0 && t.knock.events > 0).length;
+    return { prevHits, prevTotal: pm.length };
+  };
+
+  // 1) 爆震 / 高负荷退点火
+  const hasKnockData = movingTrips.some(t => (t.availCols || []).some(c => c === 'timing_deg' || /^kr[1-6]$/.test(c)) || t.knock?.direct);
+  if (hasKnockData && movingTrips.length) {
+    const hits = movingTrips.filter(t => t.knock && t.knock.worst <= -3.0 && t.knock.events > 0);
+    if (hits.length) {
+      const rec3 = movingTrips.slice(0, 3).filter(t => t.knock && t.knock.worst <= -3.0 && t.knock.events > 0).length;
+      const worstTrip = hits.reduce((a, b) => (b.knock.worst < a.knock.worst ? b : a), hits[0]);
+      const cylFreq = {};
+      for (const h of hits) for (const c of (h.knock.cyls || [])) cylFreq[c] = (cylFreq[c] || 0) + 1;
+      const cylStr = Object.entries(cylFreq).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${c}(${n})`).join('/');
+      const totalEv = hits.reduce((s, h) => s + (h.knock.events || 0), 0);
+      const cmp = checkPrevKnockRate();
+      issues.push({
+        key: 'knock',
+        level: worstTrip.knock.worst <= -7.5 ? 'alert' : 'warn',
+        status: classifyRecurrence(hits.length, rec3, movingTrips.length, 3),
+        title: zh ? (worstTrip.knock.direct ? '爆震退火' : '高负荷退点火') : (worstTrip.knock.direct ? 'Knock Retard' : 'Timing Drop (Load)'),
+        hits: hits.length, total: movingTrips.length,
+        metric: `${worstTrip.knock.worst.toFixed(1)}°`,
+        metricSub: zh ? `累计 ${totalEv} 次${cylStr ? ' · ' + cylStr : ''}` : `${totalEv} events${cylStr ? ' · ' + cylStr : ''}`,
+        span: spanText(hits),
+        compare: cmp ? (zh ? `上期 ${cmp.prevHits}/${cmp.prevTotal} 趟` : `Prev ${cmp.prevHits}/${cmp.prevTotal}`) : '',
+        action: zh ? '对比换更高标号汽油前后变化；火花塞近 3–4 万 km 可成套检查。' : 'Compare after higher-octane fill-up; inspect spark plugs if near 30–40k km.',
+        tripId: worstTrip.id,
+        btnKind: 'worst',
+      });
+    } else healthyItems.push(zh ? '退点火/爆震' : 'Knock/Timing');
+  } else if (tripsDesc.length) missingCols.push(zh ? '点火角/爆震(timing_deg/kr)' : 'timing_deg/kr');
+
+  // 2) LTFT 长期燃油修正
+  const ltftTrips = tripsDesc.filter(t => t.ltft != null);
+  if (ltftTrips.length) {
+    const hits = ltftTrips.filter(t => Math.abs(t.ltft) > 6.5);
+    if (hits.length) {
+      const rec3 = ltftTrips.slice(0, 3).filter(t => Math.abs(t.ltft) > 6.5).length;
+      const worstTrip = hits.reduce((a, b) => (Math.abs(b.ltft) > Math.abs(a.ltft) ? b : a), hits[0]);
+      const avg = mean(ltftTrips.map(t => t.ltft));
+      const drift = ltftTrips.length >= 2 ? (ltftTrips[0].ltft - ltftTrips[ltftTrips.length - 1].ltft) : 0;
+      issues.push({
+        key: 'ltft',
+        level: Math.abs(worstTrip.ltft) > 10 ? 'alert' : 'warn',
+        status: classifyRecurrence(hits.length, rec3, ltftTrips.length, 3),
+        title: zh ? `长期燃油修正偏离（${avg >= 0 ? '偏稀' : '偏浓'}）` : `LTFT Drift (${avg >= 0 ? 'Lean' : 'Rich'})`,
+        hits: hits.length, total: ltftTrips.length,
+        metric: `${avg >= 0 ? '+' : ''}${avg.toFixed(1)}%`,
+        metricSub: zh ? `极值 ${worstTrip.ltft > 0 ? '+' : ''}${worstTrip.ltft.toFixed(1)}% · 漂移 ${drift >= 0 ? '+' : ''}${drift.toFixed(1)}%` : `Peak ${worstTrip.ltft > 0 ? '+' : ''}${worstTrip.ltft.toFixed(1)}% · Δ${drift >= 0 ? '+' : ''}${drift.toFixed(1)}%`,
+        span: spanText(hits),
+        compare: '',
+        action: zh ? '持续偏离 ±6.5% 建议排查进气漏气、碳罐电磁阀或燃油品质。' : 'Persistent drift outside ±6.5%: check intake leaks, EVAP valve, or fuel quality.',
+        tripId: worstTrip.id,
+        btnKind: 'worst',
+      });
+    } else healthyItems.push(zh ? '长期油修 LTFT' : 'LTFT');
+  } else if (tripsDesc.length) missingCols.push('ltft_b1');
+
+  // 3) 12V 电瓶电压
+  const vProbes = probesAsc.filter(p => p.voltage_v != null);
+  if (vProbes.length) {
+    const hits = vProbes.filter(p => p.voltage_v < 12.0);
+    if (hits.length) {
+      const rec2 = vProbes.slice(-2).filter(p => p.voltage_v < 12.0).length;
+      const minV = Math.min(...hits.map(p => p.voltage_v));
+      const latestV = vProbes[vProbes.length - 1].voltage_v;
+      const deltaV = vProbes.length >= 2 ? (latestV - vProbes[0].voltage_v) : 0;
+      issues.push({
+        key: 'battery',
+        level: minV < 11.7 ? 'alert' : 'warn',
+        status: classifyRecurrence(hits.length, rec2, vProbes.length, 2),
+        title: zh ? '12V 静态电瓶偏低' : 'Low 12V Battery Voltage',
+        hits: hits.length, total: vProbes.length, unit: zh ? '次摸底' : 'probes',
+        metric: `${minV.toFixed(2)}V`,
+        metricSub: zh ? `最新 ${latestV.toFixed(2)}V · 变化 ${deltaV >= 0 ? '+' : ''}${deltaV.toFixed(2)}V` : `Latest ${latestV.toFixed(2)}V · Δ${deltaV >= 0 ? '+' : ''}${deltaV.toFixed(2)}V`,
+        span: spanText(hits),
+        compare: '',
+        action: zh ? '短途启停多可先跑 30 分钟顺畅路充电；静置仍 <12.0V 建议测电瓶寿命。' : 'Take a 30+ min drive; load-test battery if resting voltage remains <12.0V.',
+        tripId: null,
+      });
+    } else healthyItems.push(zh ? '12V 电瓶' : '12V Battery');
+  }
+
+  // 4) 温度 & GPF 阈值检查
+  const tempSpecs = [
+    ['coolant_c', 105, 'alert', zh ? '冷却液高温' : 'High Coolant Temp', zh ? '冷车查副水壶液位与渗漏，持续偏高及时检修。' : 'Check coolant level when cold and inspect for leaks.'],
+    ['oil_c', 115, 'warn', zh ? '机油温度偏高' : 'High Oil Temp', zh ? '激烈驾驶后缓行散热；日常巡航偏高查机油液位/衰减。' : 'Cool down after hard pulls; check oil level/age if high on cruise.'],
+    ['iat_c', 58, 'warn', zh ? '进气温度偏高（热衰减）' : 'High Intake Temp', zh ? '避免高温连续地板油，留意中冷器表面是否堵塞。' : 'Avoid back-to-back pulls in heat; inspect intercooler airflow.'],
+    ['gpf_soot_pct', 50, 'warn', zh ? 'GPF 碳载偏高' : 'High GPF Soot', zh ? '抽空跑 20 分钟以上 80+ km/h 高速辅助自动再生。' : 'Drive 20+ min at 80+ km/h for passive regeneration.'],
+  ];
+  for (const [col, th, lvl, title, act] of tempSpecs) {
+    const withCol = tripsDesc.filter(t => t.peaks && t.peaks[col] != null);
+    if (!withCol.length) { if (tripsDesc.length) missingCols.push(col); continue; }
+    const hits = withCol.filter(t => t.peaks[col] >= th);
+    if (hits.length) {
+      const rec3 = withCol.slice(0, 3).filter(t => t.peaks[col] >= th).length;
+      const worst = hits.reduce((a, b) => (b.peaks[col] > a.peaks[col] ? b : a), hits[0]);
+      const unit = col === 'gpf_soot_pct' ? '%' : '°C';
+      const medPk = med(withCol.map(t => t.peaks[col]));
+      issues.push({
+        key: col, level: lvl,
+        status: classifyRecurrence(hits.length, rec3, withCol.length, 3),
+        title, hits: hits.length, total: withCol.length,
+        metric: `${Math.round(worst.peaks[col])}${unit}`,
+        metricSub: zh ? `区间中位峰值 ${medPk.toFixed(1)}${unit}` : `Median peak ${medPk.toFixed(1)}${unit}`,
+        span: spanText(hits), compare: '', action: act, tripId: worst.id, btnKind: 'worst',
+      });
+    } else healthyItems.push(col === 'coolant_c' ? (zh ? '水温' : 'Coolant') : (col === 'oil_c' ? (zh ? '油温' : 'Oil Temp') : (col === 'iat_c' ? (zh ? '进气温' : 'IAT') : 'GPF')));
+  }
+  if (tripsDesc.length && !checkCol('boost_target_bar') && !tripsDesc.some(t => (t.availCols || []).includes('boost_target_bar'))) {
+    // 仅作为信息提示，不报警
+    missingCols.push('boost_target_bar');
+  }
+
+  // 5) 真实车轮打滑 / ESP 减扭
+  const hasSlipSensor = tripsDesc.some(t => (t.availCols || []).some(c => c === 'wl_fl_kmh' || c === 'tq_limit_nm'));
+  if (hasSlipSensor) {
+    const hits = tripsDesc.filter(t => (t.slips || []).length > 0);
+    if (hits.length) {
+      const rec3 = tripsDesc.slice(0, 3).filter(t => (t.slips || []).length > 0).length;
+      const totalSlip = hits.reduce((s, t) => s + t.slips.length, 0);
+      const worst = hits.reduce((a, b) => (b.slips.length > a.slips.length ? b : a), hits[0]);
+      issues.push({
+        key: 'slip', level: 'warn',
+        status: classifyRecurrence(hits.length, rec3, tripsDesc.length, 3),
+        title: zh ? '真实车轮打滑 / ESP 介入' : 'Wheel Slip / ESP Cut',
+        hits: hits.length, total: tripsDesc.length,
+        metric: zh ? `${totalSlip} 次` : `${totalSlip} events`,
+        metricSub: zh ? `单趟最多 ${worst.slips.length} 次` : `Max ${worst.slips.length}/trip`,
+        span: spanText(hits), compare: '',
+        action: zh ? '湿滑路面提前缓给油，顺带检查轮胎花纹剩余深度。' : 'Ease throttle on slick surfaces and check tire tread depth.',
+        tripId: worst.id, btnKind: 'worst',
+      });
+    } else healthyItems.push(zh ? '牵引力/轮速' : 'Traction');
+  }
+
+  // 6) DTC 故障码按具体码号聚合
+  const dtcMap = new Map();
+  for (const p of probesAsc) {
+    const codes = Array.isArray(p.dtcs) ? p.dtcs : [];
+    for (const c of codes) {
+      const code = String(c || '').trim().toUpperCase();
+      if (!code || code === 'P0000') continue;
+      if (!dtcMap.has(code)) dtcMap.set(code, []);
+      dtcMap.get(code).push(p);
+    }
+  }
+  if (dtcMap.size) {
+    for (const [code, plist] of [...dtcMap.entries()].sort((a, b) => b[1].length - a[1].length)) {
+      const latestNames = new Set(probesAsc.slice(-2).map(p => p.name));
+      const rec2 = plist.filter(p => latestNames.has(p.name)).length;
+      issues.push({
+        key: `dtc_${code}`, level: 'alert',
+        status: classifyRecurrence(plist.length, rec2, probesAsc.length, 2),
+        title: `${zh ? '故障码' : 'DTC'} ${code}`,
+        hits: plist.length, total: probesAsc.length, unit: zh ? '次摸底' : 'probes',
+        metric: code,
+        metricSub: zh ? `共出现 ${plist.length} 次摸底` : `Seen in ${plist.length} probe(s)`,
+        span: spanText(plist), compare: '',
+        action: zh ? '若持续出现或仪表亮灯，请用专业诊断仪读取冻结帧并进店排查。' : 'If persistent or MIL is on, read freeze frame and inspect.',
+        tripId: null,
+      });
+    }
+  } else if (probesAsc.length) healthyItems.push(zh ? '故障码 DTC' : 'DTCs');
+
+  const stRank = { persistent: 0, occasional: 1, recovered: 2 };
+  const lvRank = { alert: 0, warn: 1, info: 2 };
+  issues.sort((a, b) => (stRank[a.status] - stRank[b.status]) || (lvRank[a.level] - lvRank[b.level]) || (b.hits - a.hits));
+
+  // 区间内养车记录
+  const notesInRange = (notes || []).filter(n => {
+    const b = dateInputToBounds(n.date);
+    if (!b) return false;
+    if (filtered.meta.startMs == null || filtered.meta.endMs == null) return true;
+    return b[1] >= filtered.meta.startMs && b[0] <= filtered.meta.endMs;
+  });
+
+  return {
+    kpis: {
+      tripsTotal: tripsDesc.length,
+      movingCount: movingTrips.length,
+      stationaryCount,
+      probesCount: probesAsc.length,
+      daysCovered: daySet.size,
+      totalDurS,
+      totalDistKm,
+      maxTripKm,
+      topSpeed: Math.round(topSpeed),
+      persistentCount: issues.filter(i => i.status === 'persistent').length,
+      occasionalCount: issues.filter(i => i.status === 'occasional').length,
+      recoveredCount: issues.filter(i => i.status === 'recovered').length,
+    },
+    issues,
+    healthyItems,
+    missingCols: [...new Set(missingCols)],
+    notesInRange,
+    sampleLow: movingTrips.length < 3,
+  };
+}
+
+function aggregateChartBuckets(tripsAsc, probesAsc, groupBy) {
+  let effective = groupBy || 'auto';
+  if (effective === 'auto') {
+    const msList = tripsAsc.map(t => parseLocalTs(t.ts, t.name || t.id)).filter(v => v != null);
+    const spanDays = msList.length >= 2 ? (Math.max(...msList) - Math.min(...msList)) / 86400000 : 0;
+    if (tripsAsc.length <= 30) effective = 'trip';
+    else if (spanDays <= 120) effective = 'day';
+    else effective = 'week';
+  }
+  const bucketTrip = () => {
+    if (effective === 'trip') {
+      return tripsAsc.map(t => ({
+        label: (t.ts || t.id || '').slice(5, 10) || t.id.slice(-5),
+        dayKey: (() => { const ms = parseLocalTs(t.ts, t.name || t.id); return ms != null ? localDayKey(ms) : ''; })(),
+        ltft: t.ltft,
+        oil_c: t.peaks?.oil_c ?? null,
+        coolant_c: t.peaks?.coolant_c ?? null,
+        iat_c: t.peaks?.iat_c ?? null,
+        boost_bar: t.peaks?.boost_bar ?? null,
+        knock_worst: (t.knock && t.knock.worst < 0) ? t.knock.worst : 0,
+      }));
+    }
+    const map = new Map();
+    for (const t of tripsAsc) {
+      const ms = parseLocalTs(t.ts, t.name || t.id);
+      const k = ms != null ? (effective === 'week' ? localWeekKey(ms) : localDayKey(ms)) : (t.id || 'unknown');
+      if (!map.has(k)) map.set(k, { key: k, ltfts: [], oils: [], cools: [], iats: [], boosts: [], knocks: [] });
+      const b = map.get(k);
+      if (t.ltft != null) b.ltfts.push(t.ltft);
+      if (t.peaks?.oil_c != null) b.oils.push(t.peaks.oil_c);
+      if (t.peaks?.coolant_c != null) b.cools.push(t.peaks.coolant_c);
+      if (t.peaks?.iat_c != null) b.iats.push(t.peaks.iat_c);
+      if (t.peaks?.boost_bar != null) b.boosts.push(t.peaks.boost_bar);
+      b.knocks.push((t.knock && t.knock.worst < 0) ? t.knock.worst : 0);
+    }
+    return [...map.values()].map(b => ({
+      label: b.key.length >= 10 ? b.key.slice(5, 10) : b.key,
+      dayKey: b.key,
+      ltft: b.ltfts.length ? Number(med(b.ltfts).toFixed(2)) : null,
+      oil_c: b.oils.length ? Math.max(...b.oils) : null,
+      coolant_c: b.cools.length ? Math.max(...b.cools) : null,
+      iat_c: b.iats.length ? Math.max(...b.iats) : null,
+      boost_bar: b.boosts.length ? Math.max(...b.boosts) : null,
+      knock_worst: b.knocks.length ? Math.min(...b.knocks) : 0,
+    }));
+  };
+
+  const bucketProbe = () => {
+    const vp = probesAsc.filter(p => p.voltage_v != null);
+    if (effective === 'trip' || vp.length <= 30) {
+      return vp.map(p => ({
+        label: (p.ts || p.name || '').slice(5, 10) || p.name.slice(-5),
+        dayKey: (() => { const ms = parseLocalTs(p.ts, p.name); return ms != null ? localDayKey(ms) : ''; })(),
+        voltage_v: p.voltage_v,
+      }));
+    }
+    const map = new Map();
+    for (const p of vp) {
+      const ms = parseLocalTs(p.ts, p.name);
+      const k = ms != null ? (effective === 'week' ? localWeekKey(ms) : localDayKey(ms)) : p.name;
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(p.voltage_v);
+    }
+    return [...map.entries()].map(([k, vs]) => ({
+      label: k.length >= 10 ? k.slice(5, 10) : k,
+      dayKey: k,
+      voltage_v: Number(Math.min(...vs).toFixed(2)),
+    }));
+  };
+
+  return { effective, tripBuckets: bucketTrip(), probeBuckets: bucketProbe() };
+}
+
+function buildPeriodMarkdown(report, meta, langCode) {
+  const zh = langCode === 'zh';
+  const k = report.kpis;
+  const odoLbl = meta.odoSource === 'ecu' ? (zh ? 'ECU 表显' : 'ECU Odo') : (meta.odoSource === 'manual' ? (zh ? '手填校准' : 'Manual Calibrated') : (zh ? '车速积分估算' : 'Speed-Integrated Est.'));
+  const stName = s => s === 'persistent' ? (zh ? '持续' : 'Persistent') : (s === 'recovered' ? (zh ? '已恢复' : 'Recovered') : (zh ? '偶发' : 'Occasional'));
+  const lines = [];
+  lines.push(zh ? `# OBD 区间健康汇总报告（${meta.label}）` : `# OBD Period Health Report (${meta.label})`);
+  lines.push('');
+  lines.push(zh
+    ? `- **统计口径**：${meta.mode === 'km' ? '按里程' : '按时间'} | **里程来源**：${odoLbl}`
+    : `- **Range Mode**: ${meta.mode === 'km' ? 'By Distance' : 'By Time'} | **Odometer Source**: ${odoLbl}`);
+  lines.push(zh
+    ? `- **样本概况**：${k.tripsTotal} 趟（行驶 ${k.movingCount} / 怠速 ${k.stationaryCount}） · 覆盖 ${k.daysCovered} 天 · 摸底 ${k.probesCount} 次`
+    : `- **Coverage**: ${k.tripsTotal} trips (${k.movingCount} driving / ${k.stationaryCount} idle) · ${k.daysCovered} days · ${k.probesCount} probes`);
+  lines.push(zh
+    ? `- **累计里程/时长**：${k.totalDistKm != null ? `${k.totalDistKm} km` : '—'} · ${fmtDur(k.totalDurS)} · 极速 ${k.topSpeed} km/h`
+    : `- **Distance / Duration**: ${k.totalDistKm != null ? `${k.totalDistKm} km` : '—'} · ${fmtDur(k.totalDurS)} · Top ${k.topSpeed} km/h`);
+  lines.push('');
+  if (report.sampleLow) {
+    lines.push(zh
+      ? `> 样本提示：当前仅 ${k.movingCount} 趟行驶记录（不足 3 趟），暂不足以判断长期共性。`
+      : `> Note: Only ${k.movingCount} driving trip(s) (< 3); insufficient for long-term recurrence conclusions.`);
+    lines.push('');
+  }
+  lines.push(zh ? '## 共性问题汇总' : '## Recurring Issues');
+  lines.push('');
+  if (report.issues.length) {
+    lines.push(zh
+      ? '| 问题 | 状态 | 频次 | 极值/指标 | 首末日期 | 建议 |'
+      : '| Issue | Status | Frequency | Value | Span | Action |');
+    lines.push('| :--- | :--- | :--- | :--- | :--- | :--- |');
+    for (const it of report.issues) {
+      const pct = it.total ? Math.round((it.hits / it.total) * 100) : 0;
+      const freq = `${it.hits}/${it.total} (${pct}%)`;
+      const extra = it.compare ? ` (${it.compare})` : '';
+      lines.push(`| ${it.title} | ${stName(it.status)} | ${freq}${extra} | ${it.metric} · ${it.metricSub} | ${it.span} | ${it.action} |`);
+    }
+  } else {
+    lines.push(zh ? '- 当前区间所有已上报指标均在健康范围内，无重复异常。' : '- All reported metrics in this window look healthy.');
+  }
+  if (report.healthyItems.length) {
+    lines.push('');
+    lines.push((zh ? '- **已上报正常项**：' : '- **Healthy**: ') + report.healthyItems.join('、'));
+  }
+  if (report.missingCols.length) {
+    lines.push((zh ? '- **未上报已跳过**：' : '- **Not reported (skipped)**: ') + report.missingCols.join(', '));
+  }
+  if (report.notesInRange.length) {
+    lines.push('');
+    lines.push(zh ? '## 区间内养车记录' : '## Care Logs in Window');
+    for (const n of report.notesInRange) {
+      lines.push(`- ${n.date} [${n.cat === 'fuel' ? (zh ? '加油' : 'Fuel') : (zh ? '保养' : 'Service')}] ${n.note}`);
+    }
+  }
+  lines.push('');
+  lines.push(zh ? '_由 obd-ble-blackbox 本地纯只读生成（未上传云端）。_' : '_Generated locally (read-only) by obd-ble-blackbox._');
+  return lines.join('\n');
+}
+/* === PURE_CORE_END === */
 const todayIso = () => new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 
 let lang = (() => {
@@ -378,14 +1135,59 @@ let store = loadStore();
 let state = {
   tab: 'home',
   filter: 'all',
-  trips: [],     // parsed summaries (newest first)
+  trips: [],     // parsed summaries (newest first; rows=null when summaryOnly)
   probes: [],    // parsed probe objects (oldest -> newest)
   activeTripId: null,
+  loadingTripId: null,
+  tripLoadErr: '',
+  truncated: false,
   proMode: false,
   proPicked: ['rpm','boost_bar','coolant_c','oil_c'],
   zoomSpan: null,
   editingMaintId: null,
+  rangeInitialized: false,
+  range: {
+    mode: 'time',
+    timePreset: '30d',
+    startDate: '',
+    endDate: '',
+    kmPreset: '500',
+    kmMin: null,
+    kmMax: null,
+    groupBy: 'auto',
+  },
 };
+
+const fmt = (v, d = 1) => (v == null || !Number.isFinite(Number(v))) ? '—' : Number(v).toFixed(d);
+function copyText(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+  }
+  return fallbackCopy(text);
+}
+function fallbackCopy(text) {
+  return new Promise((resolve, reject) => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      ok ? resolve() : reject(new Error('copy'));
+    } catch (err) { reject(err); }
+  });
+}
+function ensureDefaultRange() {
+  if (state.rangeInitialized || !state.trips.length) return;
+  state.rangeInitialized = true;
+  if (state.range.mode === 'time' && state.range.timePreset === '30d') {
+    const f = filterByRange(state.trips, state.probes, state.range, store.manualOdo);
+    if (!f.trips.length && !f.probes.length) state.range.timePreset = 'all';
+  }
+}
 
 let toastTimer = null;
 function showToast(msg) {
@@ -421,6 +1223,7 @@ function parseCsvText(name, text) {
       rpm: pick('rpm', 'pid_0C'),
       speed_kmh: pick('speed_kmh', 'pid_0D'),
       boost_bar: boost,
+      boost_target_bar: pick('boost_target_bar'),
       timing_deg: pick('timing_deg', 'pid_0E'),
       iat_c: pick('iat_c', 'cact_b1s1_c', 'pid_77', 'pid_68', 'pid_0F'),
       coolant_c: pick('coolant_c', 'pid_05'),
@@ -440,6 +1243,7 @@ function parseCsvText(name, text) {
       gpf_soot_pct: pick('gpf_soot_pct'),
       kr1: pick('kr1'), kr2: pick('kr2'), kr3: pick('kr3'), kr4: pick('kr4'), kr5: pick('kr5'), kr6: pick('kr6'),
       wl_fl_kmh: pick('wl_fl_kmh'), wl_fr_kmh: pick('wl_fr_kmh'), wl_rl_kmh: pick('wl_rl_kmh'), wl_rr_kmh: pick('wl_rr_kmh'),
+      odometer_km: pick('odometer_km'),
     };
     rows.push(r);
   }
@@ -593,9 +1397,14 @@ function summarizeTrip(name, rows) {
     const m = id.match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/);
     if (m) ts = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`;
   }
-  const availCols = Object.keys(rows[0]).filter(k => !['t','ts'].includes(k) && rows.some(r => r[k] != null));
+  const availCols = Object.keys(rows[0]).filter(k => !['t','ts','odometer_km'].includes(k) && rows.some(r => r[k] != null));
+  const odoVals = vals('odometer_km').filter(v => v >= 0);
+  const distKm = calcDistanceKm(rows);
   return {
-    id, name, ts, duration: dur, n: rows.length, moving, rows, availCols,
+    id, name, ts, duration: dur, distance_km: distKm,
+    odo_start: odoVals.length ? Number(odoVals[0].toFixed(1)) : null,
+    odo_end: odoVals.length ? Number(odoVals[odoVals.length - 1].toFixed(1)) : null,
+    n: rows.length, moving, rows, availCols, summaryOnly: false,
     peaks: {
       speed_kmh: maxOf('speed_kmh'), boost_bar: maxOf('boost_bar'), rpm: maxOf('rpm'),
       oil_c: maxOf('oil_c'), coolant_c: maxOf('coolant_c'), iat_c: maxOf('iat_c'),
@@ -610,25 +1419,31 @@ function summarizeTrip(name, rows) {
 function parseProbeText(name, text) {
   try {
     const obj = JSON.parse(text);
-    const vRaw = String(obj.voltage || '').toUpperCase().replace('V', '').trim();
-    const v = num(vRaw);
+    const vRaw = String(obj.voltage || obj.adapter?.voltage || '').toUpperCase().replace('V', '').trim();
+    const mV = vRaw.match(/(\d+(?:\.\d+)?)/);
+    const v = mV ? num(mV[1]) : null;
     const e = obj.engine_7E0 || obj.ecus?.engine_7E0 || {};
     const t = obj.tcu_7E1 || obj.ecus?.tcu_7E1 || {};
     const odo = num(e.odometer_km ?? obj.odometer_km);
-    const obd03 = String(obj.obd_03_raw || '').trim();
-    const hasDtc = !!(
-      (Array.isArray(obj.dtcs) && obj.dtcs.length > 0) ||
-      (obd03 && !/^(NO DATA|7E[89]024300(\s+7E[89]024300)*)$/i.test(obd03.replace(/\s+/g, ' ').replace(/43\s*00/g, '4300')))
-    );
+    const dtcs = extractProbeDtcs(obj);
+    let ts = String(obj.ts || obj.timestamp || '').trim();
+    if (!ts) {
+      const ms = parseLocalTs('', name);
+      if (ms != null) {
+        const d = new Date(ms);
+        ts = `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+      }
+    }
     return {
-      name, ts: obj.ts || obj.timestamp || '',
+      name, ts,
       voltage_v: (v != null && v >= 6 && v <= 18) ? Number(v.toFixed(2)) : null,
       odometer: odo,
       gpf_ash: num(e.gpf_ash_pct),
       gpf_soot: num(e.gpf_soot_pct),
       atf_c: num(t.atf_c),
-      hasDtc,
-      rawDtc: obd03.slice(0, 60),
+      hasDtc: dtcs.length > 0,
+      dtcs,
+      rawDtc: String(obj.obd_03_raw || '').trim().slice(0, 60),
     };
   } catch(_) { return null; }
 }
@@ -835,7 +1650,7 @@ function drawCanvasChart(canvasId, seriesList, opts = {}) {
     ctx.fillRect(0, 0, W, H);
     if (!validSeries.length) {
       ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('—', W/2, H/2);
+      ctx.fillText(opts.emptyText || '—', W/2, H/2);
       return;
     }
     let xMin = Infinity, xMax = -Infinity;
@@ -900,6 +1715,25 @@ function drawCanvasChart(canvasId, seriesList, opts = {}) {
       ctx.fillText(lbl, sx(xv), H - 6);
     }
 
+    // 可选养车事件竖标（加油 / 保养节点）
+    if (Array.isArray(opts.markers) && opts.markers.length) {
+      ctx.save();
+      for (const mk of opts.markers) {
+        if (mk.x < xMin || mk.x > xMax) continue;
+        const mx = sx(mk.x);
+        ctx.strokeStyle = mk.color || '#f59e0b';
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(mx, pad.t); ctx.lineTo(mx, pad.t + ph); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = mk.color || '#f59e0b';
+        ctx.font = 'bold 9.5px sans-serif';
+        ctx.textAlign = mx > W - 56 ? 'right' : 'left';
+        ctx.fillText(mk.label || '•', mx > W - 56 ? mx - 2 : mx + 2, pad.t + 10);
+      }
+      ctx.restore();
+    }
+
     // 绘制折线
     ctx.save();
     ctx.beginPath(); ctx.rect(pad.l, pad.t, pw, ph); ctx.clip();
@@ -914,7 +1748,7 @@ function drawCanvasChart(canvasId, seriesList, opts = {}) {
         if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
       }
       ctx.stroke();
-      if (s.dots && s.pts.length <= 40) {
+      if (s.dots && s.pts.length <= 60) {
         ctx.fillStyle = s.color;
         for (const [x, y] of s.pts) {
           if (y == null) continue;
@@ -1047,7 +1881,7 @@ function renderHome() {
         </div>
       </div>
       <div class="hero-kpis">
-        <div class="kpi"><div class="kpi-label">${esc(T('dur_spd'))}</div><div class="kpi-val">${esc(fmtDur(latest.duration))}</div><div class="kpi-sub">max ${latest.peaks.speed_kmh != null ? Math.round(latest.peaks.speed_kmh) : 0} km/h</div></div>
+        <div class="kpi"><div class="kpi-label">${esc(T('dur_spd'))}</div><div class="kpi-val">${esc(fmtDur(latest.duration))}</div><div class="kpi-sub">${latest.distance_km != null ? `${latest.distance_km.toFixed(1)} km · ` : ''}max ${latest.peaks.speed_kmh != null ? Math.round(latest.peaks.speed_kmh) : 0} km/h</div></div>
         <div class="kpi"><div class="kpi-label">${esc(T('peak_boost'))}</div><div class="kpi-val">${fmt(latest.peaks.boost_bar, 2)}<small>bar</small></div><div class="kpi-sub">${latest.peaks.tq_nm != null ? `${Math.round(latest.peaks.tq_nm)} Nm` : `max ${latest.peaks.rpm != null ? Math.round(latest.peaks.rpm) : '—'} rpm`}</div></div>
         <div class="kpi"><div class="kpi-label">${esc(T('oil_cool'))}</div><div class="kpi-val">${latest.peaks.oil_c != null ? Math.round(latest.peaks.oil_c) : '—'}<small>°C</small> / ${latest.peaks.coolant_c != null ? Math.round(latest.peaks.coolant_c) : '—'}<small>°C</small></div><div class="kpi-sub">IAT ${latest.peaks.iat_c != null ? Math.round(latest.peaks.iat_c)+'°C' : '—'}</div></div>
         <div class="kpi"><div class="kpi-label">${esc(T('batt_odo'))}</div><div class="kpi-val">${latestProbe?.voltage_v != null ? latestProbe.voltage_v.toFixed(2) : '—'}<small>V</small></div><div class="kpi-sub">${odo != null ? Math.round(odo).toLocaleString()+' km' : `${latest.n} rows`}</div></div>
@@ -1076,6 +1910,7 @@ function renderHome() {
         <h2>${esc(T('trips_h'))} (${state.trips.length})</h2>
         <div class="pills">
           ${[['all',T('f_all')],['mov',T('f_mov')],['evt',T('f_evt')]].map(([k,lb]) => `<button class="pill click ${state.filter===k?'active':''}" data-filter="${k}">${esc(lb)}</button>`).join('')}
+          <button class="btn sm soft" data-tab="trend">${esc(T('goto_report'))}</button>
         </div>
       </div>
       <div class="trip-list">
@@ -1103,6 +1938,27 @@ function renderHome() {
   bindDropzone();
 }
 
+async function ensureTripLoaded(tripId) {
+  const t = state.trips.find(x => x.id === tripId);
+  if (!t || (!t.summaryOnly && Array.isArray(t.rows) && t.rows.length)) return;
+  if (MODE !== 'server') return;
+  if (state.loadingTripId === tripId) return;
+  state.loadingTripId = tripId;
+  state.tripLoadErr = '';
+  try {
+    const txt = await (await serverFetch('trip/' + encodeURIComponent(t.name))).text();
+    const parsed = parseCsvText(t.name, txt);
+    if (!parsed) throw new Error('empty');
+    const idx = state.trips.findIndex(x => x.id === tripId);
+    if (idx >= 0) state.trips[idx] = parsed;
+    state.loadingTripId = null;
+  } catch (e) {
+    state.loadingTripId = null;
+    state.tripLoadErr = e.message || 'error';
+  }
+  if (state.tab === 'trip' && state.activeTripId === tripId) renderTrip();
+}
+
 function renderTrip() {
   if (!state.trips.length) {
     document.getElementById('view').innerHTML = `<div class="card"><div class="sub">${esc(T('health_empty_sub'))}</div></div>`;
@@ -1110,6 +1966,16 @@ function renderTrip() {
   }
   const t = state.trips.find(x => x.id === state.activeTripId) || state.trips[0];
   state.activeTripId = t.id;
+  if (t.summaryOnly || !Array.isArray(t.rows)) {
+    const selHtml = `<div class="trip-bar"><select id="tripSel">${state.trips.map(x => `<option value="${esc(x.id)}" ${x.id===t.id?'selected':''}>${esc((x.ts||x.id).replace('T',' ').slice(0,16))} (${esc(fmtDur(x.duration))})</option>`).join('')}</select></div>`;
+    if (state.tripLoadErr) {
+      document.getElementById('view').innerHTML = `${selHtml}<div class="card empty-range"><div>${esc(T('load_trip_fail'))}</div><div style="margin-top:10px"><button class="btn primary sm" data-retry-trip="${esc(t.id)}">${esc(T('retry_btn'))}</button></div></div>`;
+    } else {
+      document.getElementById('view').innerHTML = `${selHtml}<div class="card empty-range">${esc(T('loading_trip'))}</div>`;
+      ensureTripLoaded(t.id);
+    }
+    return;
+  }
   const zh = lang === 'zh';
   const headline = [
     `${fmtDur(t.duration)}`,
@@ -1214,19 +2080,157 @@ function renderTrip() {
 function renderTrend() {
   const maint = evalMaintenance();
   const odo = currentOdo();
-  const tripsAsc = [...state.trips].reverse();
-  const idxFmt = arr => x => {
-    const it = arr[clamp(Math.round(x), 0, arr.length - 1)];
-    return it ? (it.ts || it.id || '').slice(5, 10) || `#${Math.round(x)+1}` : '';
-  };
+  const filtered = filterByRange(state.trips, state.probes, state.range, store.manualOdo);
+  const report = buildPeriodReport(filtered, store.notes, lang);
+  const tripsAsc = [...filtered.trips].reverse();
+  const buckets = aggregateChartBuckets(tripsAsc, filtered.probes, state.range.groupBy);
+  const meta = filtered.meta;
+  const odoTag = meta.odoSource === 'ecu' ? T('odo_ecu') : (meta.odoSource === 'manual' ? T('odo_manual') : T('odo_est'));
+  const grpTag = buckets.effective === 'trip' ? T('grp_trip') : (buckets.effective === 'day' ? T('grp_day') : T('grp_week'));
+
+  const defStart = state.range.startDate || (meta.startMs != null ? localDayKey(meta.startMs) : todayIso());
+  const defEnd = state.range.endDate || (meta.endMs != null ? localDayKey(meta.endMs) : todayIso());
+
+  const k = report.kpis;
+  const healthVal = !k.tripsTotal && !k.probesCount
+    ? '—'
+    : (report.sampleLow && !report.issues.length
+      ? (lang === 'zh' ? '样本偏少' : 'Low Sample')
+      : (report.issues.length
+        ? (lang === 'zh' ? `${k.persistentCount} 持续 / ${k.occasionalCount} 偶发` : `${k.persistentCount}P / ${k.occasionalCount}O`)
+        : (lang === 'zh' ? '全绿健康' : 'All Green')));
+  const healthSub = k.recoveredCount
+    ? (lang === 'zh' ? `另有 ${k.recoveredCount} 项已恢复` : `${k.recoveredCount} recovered`)
+    : (lang === 'zh' ? `${k.probesCount} 次电瓶/DTC 摸底` : `${k.probesCount} probes`);
+
+  const filterHtml = `
+    <section class="filter-bar">
+      <div class="filter-row">
+        <div class="pills">
+          <div class="seg">
+            <button type="button" class="${state.range.mode==='time'?'active':''}" data-rmode="time">${esc(T('mode_time'))}</button>
+            <button type="button" class="${state.range.mode==='km'?'active':''}" data-rmode="km">${esc(T('mode_km'))}</button>
+          </div>
+          ${state.range.mode === 'time'
+            ? [['1d',T('r_1d')],['7d',T('r_7d')],['30d',T('r_30d')],['all',T('r_all')],['custom',T('r_custom')]]
+                .map(([p,lb]) => `<button type="button" class="pill click ${state.range.timePreset===p?'active':''}" data-tpreset="${p}">${esc(lb)}</button>`).join('')
+            : [['500',T('k_500')],['1000',T('k_1000')],['5000',T('k_5000')],['all',T('r_all')],['custom',T('r_custom')]]
+                .map(([p,lb]) => `<button type="button" class="pill click ${state.range.kmPreset===p?'active':''}" data-kpreset="${p}">${esc(lb)}</button>`).join('')
+          }
+        </div>
+        <div class="pills">
+          ${state.range.mode === 'km' ? `<span class="pill info">${esc(odoTag)}</span>` : `<span class="pill muted">${esc(meta.label === 'ALL' ? T('r_all') : meta.label)}</span>`}
+          <label class="sub" style="display:inline-flex;align-items:center;gap:4px">
+            ${esc(T('grp_label'))}
+            <select id="grpSel" class="filter-select">
+              ${[['auto',`${T('grp_auto')} (${grpTag})`],['trip',T('grp_trip')],['day',T('grp_day')],['week',T('grp_week')]]
+                .map(([v,lb]) => `<option value="${v}" ${state.range.groupBy===v?'selected':''}>${esc(lb)}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+      </div>
+      ${state.range.mode === 'time' && state.range.timePreset === 'custom' ? `
+        <div class="custom-range">
+          <input type="date" id="rStartDate" value="${esc(defStart)}">
+          <span>~</span>
+          <input type="date" id="rEndDate" value="${esc(defEnd)}">
+          <button type="button" class="btn sm primary" id="btnApplyRange">${esc(T('btn_save'))}</button>
+        </div>` : ''}
+      ${state.range.mode === 'km' && state.range.kmPreset === 'custom' ? `
+        <div class="custom-range">
+          <input type="number" id="rKmMin" min="0" max="999999" placeholder="${meta.odoSource==='integrated'?'0':String(Math.max(0, Math.round((meta.anchorOdo||0)-500)))}" value="${state.range.kmMin ?? ''}">
+          <span>~</span>
+          <input type="number" id="rKmMax" min="0" max="999999" placeholder="${meta.odoSource==='integrated'?'500':String(Math.round(meta.anchorOdo||500))}" value="${state.range.kmMax ?? ''}">
+          <span>km</span>
+          <button type="button" class="btn sm primary" id="btnApplyRange">${esc(T('btn_save'))}</button>
+          <span class="sub">${esc(meta.odoSource==='integrated'?(lang==='zh'?'按倒序累计行驶里程估算（0=最新一趟）':'Relative km back from latest trip'):(lang==='zh'?'按表显/校准里程区间匹配':'Matched by odometer range'))}</span>
+        </div>` : ''}
+      ${state.range.mode === 'time' && state.range.timePreset !== 'all' && meta.noTsCount > 0 ? `<div class="sub">${esc(T('no_ts_warn').replace('{n}', String(meta.noTsCount)))}</div>` : ''}
+      ${state.truncated ? `<div class="sub">${esc(T('trunc_warn'))}</div>` : ''}
+    </section>`;
+
+  const kpiHtml = `
+    <div class="period-kpis">
+      <div class="pkpi"><div class="pkpi-label">${esc(T('pk_trips'))}</div><div class="pkpi-val">${k.tripsTotal}<small>${lang==='zh'?'趟':'trips'}</small></div><div class="pkpi-sub">${lang==='zh'?`行驶 ${k.movingCount} · 怠速 ${k.stationaryCount} · ${k.daysCovered} 天`:`${k.movingCount} driving · ${k.stationaryCount} idle · ${k.daysCovered}d`}</div></div>
+      <div class="pkpi"><div class="pkpi-label">${esc(T('pk_dist'))}</div><div class="pkpi-val">${k.totalDistKm != null ? k.totalDistKm.toFixed(1) : '—'}<small>km</small></div><div class="pkpi-sub">${k.maxTripKm != null ? (lang==='zh'?`最远单趟 ${k.maxTripKm.toFixed(1)} km`:`Longest ${k.maxTripKm.toFixed(1)} km`) : esc(odoTag)}</div></div>
+      <div class="pkpi"><div class="pkpi-label">${esc(T('pk_dur'))}</div><div class="pkpi-val">${esc(fmtDur(k.totalDurS))}</div><div class="pkpi-sub">${k.topSpeed ? `max ${k.topSpeed} km/h` : '—'}</div></div>
+      <div class="pkpi"><div class="pkpi-label">${esc(T('pk_health'))}</div><div class="pkpi-val" style="font-size:16px">${esc(healthVal)}</div><div class="pkpi-sub">${esc(healthSub)}</div></div>
+    </div>`;
+
+  const emptyRange = !filtered.trips.length && !filtered.probes.length;
+  const issueCardHtml = emptyRange
+    ? `<section class="card empty-range"><div>${esc(T('empty_range'))}</div>${state.trips.length ? `<div style="margin-top:10px"><button class="btn primary sm" data-tpreset="all" data-rmode="time">${esc(T('back_all'))}</button></div>` : ''}</section>`
+    : `
+      <section class="card">
+        <div class="card-head">
+          <div><h2>${esc(T('rep_h'))}</h2><div class="sub">${esc(T('rep_sub'))}</div></div>
+          <button type="button" class="btn sm soft" id="btnCopyMd">${esc(T('copy_md'))}</button>
+        </div>
+        ${report.sampleLow ? `<div class="note-banner">${esc(T('sample_low').replace('{n}', String(k.movingCount)))}</div>` : ''}
+        ${report.issues.length ? `
+          <div class="issue-table">
+            ${report.issues.map(it => {
+              const pct = it.total ? Math.round((it.hits / it.total) * 100) : 0;
+              const unitTxt = it.unit || (lang === 'zh' ? '趟' : 'trips');
+              const rowCls = it.status === 'recovered' ? 'recovered' : it.level;
+              return `
+                <div class="issue-row ${rowCls}">
+                  <div>
+                    <div class="issue-title"><span class="pill ${it.status}" style="margin-right:6px">${esc(T('st_' + it.status))}</span>${esc(it.title)}</div>
+                    <div class="issue-desc issue-span">${esc(it.action)}</div>
+                  </div>
+                  <div class="issue-cell"><b>${it.hits}/${it.total} ${esc(unitTxt)}</b><div class="issue-meta">${pct}%${it.compare ? ' · ' + esc(it.compare) : ''}</div></div>
+                  <div class="issue-cell"><b>${esc(it.metric)}</b><div class="issue-meta">${esc(it.metricSub)}</div></div>
+                  <div class="issue-cell hide-sm"><div>${esc(it.span)}</div></div>
+                  <div>${it.tripId ? `<button type="button" class="btn sm" data-open-trip="${esc(it.tripId)}">${esc(T('see_worst'))}</button>` : ''}</div>
+                </div>`;
+            }).join('')}
+          </div>` : `<div class="pill ok" style="padding:7px 12px;font-size:12.5px">✓ ${esc(T('no_issues_ok'))}</div>`}
+        ${report.notesInRange.length ? `
+          <div class="care-strip">
+            <span class="sub" style="font-weight:700">${esc(T('care_in_range'))}</span>
+            ${report.notesInRange.slice(0, 8).map(n => `<span class="pill ${n.cat==='fuel'?'pull':'ok'}">${esc(n.date.slice(5))} · ${esc(n.note)}</span>`).join('')}
+          </div>` : ''}
+        ${(report.healthyItems.length || report.missingCols.length) ? `
+          <div class="summary-foot">
+            ${report.healthyItems.length ? `<div><b>${esc(T('healthy_cols'))}</b>${esc(report.healthyItems.join('、'))}</div>` : ''}
+            ${report.missingCols.length ? `<div><b>${esc(T('skipped_cols'))}</b>${esc(report.missingCols.join('、'))}</div>` : ''}
+          </div>` : ''}
+      </section>`;
+
+  const winListHtml = filtered.trips.length ? `
+    <section class="card">
+      <div class="card-head">
+        <h2>${esc(T('win_trips_h'))} (${filtered.trips.length})</h2>
+        <span class="sub">${esc(odoTag)}</span>
+      </div>
+      <div class="trip-list">
+        ${filtered.trips.slice(0, 50).map(t => `
+          <button class="trip-row" data-open-trip="${esc(t.id)}">
+            <div><div class="trip-time">${esc((t.ts || t.id).replace('T',' ').slice(0,16))}</div><div class="trip-meta">${esc(fmtDur(t.duration))}${t.distance_km!=null?` · ${t.distance_km.toFixed(1)} km`:''} · max ${t.peaks?.speed_kmh!=null?Math.round(t.peaks.speed_kmh):0} km/h</div></div>
+            <div class="hide-sm">${sparkSvg(t.spark, 'spark-mini', false)}</div>
+            <div class="hide-sm" style="font-size:12.5px;font-weight:700;color:var(--sub)">${t.peaks?.boost_bar!=null?fmt(t.peaks.boost_bar,2)+' bar':'—'}</div>
+            <div class="pills">
+              ${(t.slips||[]).length ? `<span class="pill slip">${lang==='zh'?`打滑 ${t.slips.length}`:`Slip ${t.slips.length}`}</span>` : ''}
+              ${(t.knock && t.knock.worst <= -3 && t.knock.events > 0) ? `<span class="pill warn">${t.knock.worst.toFixed(1)}°</span>` : ''}
+              ${!(t.slips||[]).length && !(t.knock && t.knock.worst <= -3 && t.knock.events > 0) ? `<span class="pill ok">OK</span>` : ''}
+            </div>
+          </button>`).join('')}
+        ${filtered.trips.length > 50 ? `<div class="sub" style="text-align:center;padding-top:4px">${lang==='zh'?`仅展开最新 50 趟（全部 ${filtered.trips.length} 趟已计入统计与趋势图）`:`Showing latest 50 of ${filtered.trips.length} (all included in stats & charts)`}</div>` : ''}
+      </div>
+    </section>` : '';
 
   document.getElementById('view').innerHTML = `
+    ${filterHtml}
+    ${kpiHtml}
+    ${issueCardHtml}
     <div class="grid-2">
       <section class="card"><div class="card-head"><h2>${esc(T('t1_h'))}</h2></div><div class="chart-wrap"><canvas id="t1"></canvas></div></section>
       <section class="card"><div class="card-head"><h2>${esc(T('t2_h'))}</h2></div><div class="chart-wrap"><canvas id="t2"></canvas></div></section>
       <section class="card"><div class="card-head"><h2>${esc(T('t3_h'))}</h2></div><div class="chart-wrap"><canvas id="t3"></canvas></div></section>
       <section class="card"><div class="card-head"><h2>${esc(T('t4_h'))}</h2></div><div class="chart-wrap"><canvas id="t4"></canvas></div></section>
     </div>
+    ${winListHtml}
 
     <section class="card" id="maintSec">
       <div class="card-head"><div><h2>${esc(T('maint_h'))}</h2><div class="sub">${esc(T('maint_sub'))}</div></div></div>
@@ -1284,19 +2288,51 @@ function renderTrend() {
     </section>
   `;
 
-  const vp = state.probes.filter(p => p.voltage_v != null);
-  drawCanvasChart('t1', [{ pts: vp.map((p,i) => [i, p.voltage_v]), color: '#0284c7', dots: true }], { yMin:[11.4], yMax:[14.8], warnLine: 12.0, xFmt: idxFmt(vp) });
-  drawCanvasChart('t2', [{ pts: tripsAsc.map((t,i) => [i, t.ltft]).filter(([,y])=>y!=null), color: '#0d9488', dots: true }], { yMin:[-8], yMax:[8], greenBand: [-5, 5], xFmt: idxFmt(tripsAsc) });
+  const idxFmt = arr => x => {
+    const it = arr[clamp(Math.round(x), 0, arr.length - 1)];
+    return it ? (it.label || `#${Math.round(x)+1}`) : '';
+  };
+  const buildMarkers = arr => {
+    if (!arr.length || !report.notesInRange.length) return [];
+    const msOut = [];
+    for (const n of report.notesInRange.slice(0, 6)) {
+      const idx = arr.findIndex(b => b.dayKey && b.dayKey >= n.date);
+      if (idx >= 0) msOut.push({ x: idx, color: n.cat === 'fuel' ? '#0284c7' : '#059669', label: n.cat === 'fuel' ? (lang==='zh'?'油':'F') : (lang==='zh'?'保':'S') });
+    }
+    return msOut;
+  };
+  const emptyChart = T('no_chart_data');
+  const pb = buckets.probeBuckets;
+  const tb = buckets.tripBuckets;
+  const tripMarkers = buildMarkers(tb);
+  drawCanvasChart('t1', [{ pts: pb.map((p,i) => [i, p.voltage_v]), color: '#0284c7', dots: true }], { yMin:[11.4], yMax:[14.8], warnLine: 12.0, xFmt: idxFmt(pb), emptyText: emptyChart, markers: buildMarkers(pb) });
+  drawCanvasChart('t2', [{ pts: tb.map((t,i) => [i, t.ltft]).filter(([,y])=>y!=null), color: '#0d9488', dots: true }], { yMin:[-8], yMax:[8], greenBand: [-5, 5], xFmt: idxFmt(tb), emptyText: emptyChart, markers: tripMarkers });
   drawCanvasChart('t3', [
-    { pts: tripsAsc.map((t,i) => [i, t.peaks.oil_c]).filter(([,y])=>y!=null), color: '#ea580c', dots: true },
-    { pts: tripsAsc.map((t,i) => [i, t.peaks.coolant_c]).filter(([,y])=>y!=null), color: '#0284c7', dots: true },
-    { pts: tripsAsc.map((t,i) => [i, t.peaks.iat_c]).filter(([,y])=>y!=null), color: '#0d9488', dots: true },
-  ], { xFmt: idxFmt(tripsAsc) });
+    { pts: tb.map((t,i) => [i, t.oil_c]).filter(([,y])=>y!=null), color: '#ea580c', dots: true },
+    { pts: tb.map((t,i) => [i, t.coolant_c]).filter(([,y])=>y!=null), color: '#0284c7', dots: true },
+    { pts: tb.map((t,i) => [i, t.iat_c]).filter(([,y])=>y!=null), color: '#0d9488', dots: true },
+  ], { xFmt: idxFmt(tb), emptyText: emptyChart, markers: tripMarkers });
   drawCanvasChart('t4', [
-    { pts: tripsAsc.map((t,i) => [i, t.peaks.boost_bar]).filter(([,y])=>y!=null), color: '#0284c7', yAxis: 0, dots: true },
-    { pts: tripsAsc.map((t,i) => [i, t.knock.worst < 0 ? t.knock.worst : 0]), color: '#dc2626', yAxis: 1, dots: true },
-  ], { xFmt: idxFmt(tripsAsc) });
+    { pts: tb.map((t,i) => [i, t.boost_bar]).filter(([,y])=>y!=null), color: '#0284c7', yAxis: 0, dots: true },
+    { pts: tb.map((t,i) => [i, t.knock_worst]).filter(([,y])=>y!=null), color: '#dc2626', yAxis: 1, dots: true },
+  ], { xFmt: idxFmt(tb), emptyText: emptyChart, markers: tripMarkers });
 
+  const copyBtn = document.getElementById('btnCopyMd');
+  if (copyBtn) copyBtn.onclick = () => {
+    const md = buildPeriodMarkdown(report, meta, lang);
+    copyText(md).then(() => showToast(T('copied_md'))).catch(() => showToast(T('copy_fail')));
+  };
+  const applyBtn = document.getElementById('btnApplyRange');
+  if (applyBtn) applyBtn.onclick = () => {
+    if (state.range.mode === 'time') {
+      state.range.startDate = document.getElementById('rStartDate')?.value || '';
+      state.range.endDate = document.getElementById('rEndDate')?.value || '';
+    } else {
+      state.range.kmMin = num(document.getElementById('rKmMin')?.value);
+      state.range.kmMax = num(document.getElementById('rKmMax')?.value);
+    }
+    renderTrend();
+  };
   document.getElementById('carForm').onsubmit = e => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -1348,6 +2384,8 @@ function ingestFiles(fileList) {
   }))).then(() => {
     state.trips.sort((a,b) => (b.ts || b.id).localeCompare(a.ts || a.id));
     state.probes.sort((a,b) => (a.ts || a.name).localeCompare(b.ts || b.name));
+    state.rangeInitialized = false;
+    ensureDefaultRange();
     if (loaded) showToast(lang==='zh' ? `已离线加载 ${loaded} 个文件` : `Loaded ${loaded} file(s) locally`);
     render();
   });
@@ -1372,6 +2410,8 @@ function loadDemoData() {
   state.trips = [trip];
   state.probes = [probe];
   state.activeTripId = trip.id;
+  state.rangeInitialized = false;
+  ensureDefaultRange();
   showToast(lang==='zh' ? '已加载合成示例行程（不含真实车数据）' : 'Synthetic demo trip loaded');
   render();
 }
@@ -1379,8 +2419,8 @@ function loadDemoData() {
 function loadFromAndroid() {
   try {
     const info = JSON.parse(window.AndroidOBD.listFiles());
-    const trips = (info.trips || []).slice(0, 30);
-    const probes = (info.probes || []).slice(0, 30);
+    const trips = (info.trips || []).slice(0, 60);
+    const probes = (info.probes || []).slice(0, 60);
     state.trips = [];
     state.probes = [];
     for (const fn of trips) {
@@ -1393,6 +2433,8 @@ function loadFromAndroid() {
     }
     state.trips.sort((a,b) => (b.ts || b.id).localeCompare(a.ts || a.id));
     state.probes.sort((a,b) => (a.ts || a.name).localeCompare(b.ts || b.name));
+    state.rangeInitialized = false;
+    ensureDefaultRange();
   } catch(e) {
     showToast('Read error: ' + e.message);
   }
@@ -1409,17 +2451,14 @@ async function serverFetch(path) {
 
 async function loadFromServer() {
   try {
-    const list = await (await serverFetch('files')).json();
-    const trips = (list.trips || []).slice(0, 25);
-    const probes = (list.probes || []).slice(0, 25);
-    state.trips = [];
-    state.probes = [];
-    await Promise.all([
-      ...trips.map(fn => serverFetch('trip/' + encodeURIComponent(fn)).then(r => r.text()).then(txt => { const t = parseCsvText(fn, txt); if (t) state.trips.push(t); }).catch(()=>{})),
-      ...probes.map(fn => serverFetch('probe/' + encodeURIComponent(fn)).then(r => r.text()).then(txt => { const p = parseProbeText(fn, txt); if (p) state.probes.push(p); }).catch(()=>{})),
-    ]);
+    const data = await (await serverFetch('summary')).json();
+    state.trips = (data.trips || []).map(t => ({ ...t, rows: null, summaryOnly: true }));
+    state.probes = (data.probes || []).map(p => ({ ...p, dtcs: Array.isArray(p.dtcs) ? p.dtcs : [] }));
+    state.truncated = Boolean(data.truncated);
     state.trips.sort((a,b) => (b.ts || b.id).localeCompare(a.ts || a.id));
     state.probes.sort((a,b) => (a.ts || a.name).localeCompare(b.ts || b.name));
+    state.rangeInitialized = false;
+    ensureDefaultRange();
     document.getElementById('loginBox').hidden = true;
     document.getElementById('app').hidden = false;
     render();
@@ -1443,7 +2482,7 @@ function bindDropzone() {
   if (fBtn) fBtn.onclick = () => document.getElementById('filePick').click();
   if (dBtn) dBtn.onclick = () => document.getElementById('dirPick').click();
   if (mBtn) mBtn.onclick = loadDemoData;
-  if (cBtn) cBtn.onclick = () => { state.trips = []; state.probes = []; state.activeTripId = null; render(); };
+  if (cBtn) cBtn.onclick = () => { state.trips = []; state.probes = []; state.activeTripId = null; state.rangeInitialized = false; render(); };
 }
 
 /* ==================== 全局事件代理 ==================== */
@@ -1452,7 +2491,7 @@ document.getElementById('dirPick').onchange = e => { ingestFiles(e.target.files)
 document.getElementById('btnAddFiles').onclick = () => document.getElementById('filePick').click();
 document.getElementById('btnLang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; render(); };
 document.getElementById('btnAppBack').onclick = () => { try { window.AndroidOBD.close(); } catch(_) {} };
-document.getElementById('btnLogout').onclick = () => { localStorage.removeItem(TOKEN_KEY); document.getElementById('app').hidden = true; document.getElementById('loginBox').hidden = false; };
+document.getElementById('btnLogout').onclick = () => { localStorage.removeItem(TOKEN_KEY); state.trips = []; state.probes = []; state.activeTripId = null; state.rangeInitialized = false; document.getElementById('app').hidden = true; document.getElementById('loginBox').hidden = false; };
 document.getElementById('loginForm').onsubmit = e => {
   e.preventDefault();
   localStorage.setItem(TOKEN_KEY, document.getElementById('tokenInput').value.trim());
@@ -1466,7 +2505,15 @@ document.addEventListener('click', e => {
   const fl = e.target.closest('[data-filter]');
   if (fl) { state.filter = fl.dataset.filter; renderHome(); return; }
   const ot = e.target.closest('[data-open-trip]');
-  if (ot) { state.activeTripId = ot.dataset.openTrip; state.zoomSpan = null; state.tab = 'trip'; render(); window.scrollTo(0, 0); return; }
+  if (ot) { state.activeTripId = ot.dataset.openTrip; state.tripLoadErr = ''; state.zoomSpan = null; state.tab = 'trip'; render(); window.scrollTo(0, 0); return; }
+  const rt = e.target.closest('[data-retry-trip]');
+  if (rt) { state.tripLoadErr = ''; renderTrip(); return; }
+  const rm = e.target.closest('[data-rmode]');
+  if (rm) { state.range.mode = rm.dataset.rmode; if (rm.dataset.tpreset) state.range.timePreset = rm.dataset.tpreset; renderTrend(); return; }
+  const tp = e.target.closest('[data-tpreset]');
+  if (tp) { state.range.timePreset = tp.dataset.tpreset; renderTrend(); return; }
+  const kp = e.target.closest('[data-kpreset]');
+  if (kp) { state.range.kmPreset = kp.dataset.kpreset; renderTrend(); return; }
   const zm = e.target.closest('[data-zoom]');
   if (zm) { state.zoomSpan = zm.dataset.zoom === 'reset' ? null : zm.dataset.zoom.split(',').map(Number); renderTrip(); return; }
   const pk = e.target.closest('[data-pick]');
@@ -1498,8 +2545,9 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('change', e => {
-  if (e.target.id === 'tripSel') { state.activeTripId = e.target.value; state.zoomSpan = null; renderTrip(); }
+  if (e.target.id === 'tripSel') { state.activeTripId = e.target.value; state.tripLoadErr = ''; state.zoomSpan = null; renderTrip(); }
   else if (e.target.id === 'proCb') { state.proMode = e.target.checked; renderTrip(); }
+  else if (e.target.id === 'grpSel') { state.range.groupBy = e.target.value; renderTrend(); }
 });
 window.addEventListener('resize', () => { if (state.tab !== 'home') render(); });
 

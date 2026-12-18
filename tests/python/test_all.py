@@ -10,7 +10,9 @@ import csv
 import importlib.util
 import json
 import math
+import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -600,6 +602,252 @@ class TestV11ReadinessObdbAndTrends(unittest.TestCase):
                 self.assertIsNotNone(chart)
                 self.assertTrue(chart.is_file())
                 self.assertGreater(chart.stat().st_size, 20_000)
+
+
+class TestV13UiSummaryAndParity(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data_dir = Path(self.tmp.name)
+        self.token = "unit-test-v13-summary-token"
+        self.srv = server.create_server("127.0.0.1", 0, self.token, self.data_dir, quiet=True)
+        self.port = self.srv.server_address[1]
+        self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.tmp.cleanup()
+
+    def _req(self, method: str, path: str, headers=None, data: bytes = None):
+        url = f"http://127.0.0.1:{self.port}{path}"
+        req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status, resp.read().decode("utf-8")
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8")
+            code = e.code
+            e.close()
+            return code, body
+
+    def test_summary_auth_cache_invalidation_and_beyond_25_cap(self) -> None:
+        auth = {"X-OBD-Token": self.token, "X-Device": "TestPhone"}
+
+        # 1) 未鉴权 / 错误 Token 静默返回空体 404
+        self.assertEqual(self._req("GET", "/api/ui/summary"), (404, ""))
+        self.assertEqual(self._req("GET", "/api/ui/summary", headers={"X-OBD-Token": "wrong"}), (404, ""))
+
+        # 2) 上传 30 趟行程（验证放开旧版 25 趟限制）+ 坏 CSV + 带多格式 DTC 摸底 JSON
+        for day in range(1, 31):
+            tid = f"trip_202611{day:02d}_080000"
+            csv_body = (
+                "t_sec,timestamp,rpm,speed_kmh,boost_bar,boost_target_bar,timing_deg,coolant_c,throttle_pct,ltft_b1\n"
+                f"0.0,2026-11-{day:02d}T08:00:00.000,1500,36,0.20,0.22,12.0,90,40,-1.5\n"
+                f"2.0,2026-11-{day:02d}T08:00:02.000,2600,72,0.55,0.58,13.0,91,70,-1.5\n"
+                f"12.0,2026-11-{day:02d}T08:00:12.000,3000,72,0.60,0.62,13.5,92,70,-1.5\n"
+            ).encode("utf-8")
+            code, _ = self._req("POST", "/upload", headers={**auth, "X-Trip-Id": tid}, data=csv_body)
+            self.assertEqual(code, 200)
+
+        # 写入一份仅表头损坏 CSV，应安全跳过且不报错
+        (self.data_dir / "trips" / "trip_broken.csv").write_text("t_sec,rpm\n", encoding="utf-8")
+
+        probe_payload = {
+            "ts": "2026-11-30T08:00:00",
+            "voltage": "11.8V",
+            "obd_03_raw": "7E8 04 43 01 03 01",
+            "obd_dtcs": {"stored": ["P0420", "P0000"]},
+            "engine_7E0": {
+                "odometer_km": 42000,
+                "uds_dtcs": [{"sae_code": "P0301"}, {"sae_code": "U0100"}],
+                "uds_active_dtc_raw": "NO DATA",
+            },
+        }
+        code, _ = self._req("POST", "/probe", headers={**auth, "X-Probe-Id": "probe_20261130_080000"}, data=json.dumps(probe_payload).encode("utf-8"))
+        self.assertEqual(code, 200)
+
+        # 3) 首次请求构建磁盘缓存 .ui_index.json
+        code, body = self._req("GET", "/api/ui/summary", headers=auth)
+        self.assertEqual(code, 200)
+        res = json.loads(body)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["schema_v"], 1)
+        self.assertFalse(res["truncated"])
+        self.assertEqual(len(res["trips"]), 30)
+        self.assertEqual(len(res["probes"]), 1)
+        idx_file = self.data_dir / ".ui_index.json"
+        self.assertTrue(idx_file.is_file())
+        mtime1 = idx_file.stat().st_mtime_ns
+
+        # 核对单趟梯形积分（跳过 2s->12s 这段 10s 断档，仅计前 2s: avg 54 km/h * 2/3600 = 0.03 km）
+        t_latest = res["trips"][0]
+        self.assertEqual(t_latest["id"], "trip_20261130_080000")
+        self.assertAlmostEqual(t_latest["distance_km"], 0.03, places=2)
+        self.assertIn("boost_target_bar", t_latest["availCols"])
+        self.assertTrue(t_latest["summaryOnly"])
+
+        # 核对 Probe 去重 DTC 且过滤 P0000
+        p0 = res["probes"][0]
+        self.assertEqual(p0["odometer"], 42000.0)
+        self.assertAlmostEqual(p0["voltage_v"], 11.8, places=2)
+        self.assertEqual(set(p0["dtcs"]), {"P0301", "U0100", "P0420"})
+        self.assertNotIn("P0000", p0["dtcs"])
+
+        # 4) 二次请求直接命中缓存（.ui_index.json 不应重写入）
+        code2, _ = self._req("GET", "/api/ui/summary", headers=auth)
+        self.assertEqual(code2, 200)
+        self.assertEqual(idx_file.stat().st_mtime_ns, mtime1)
+
+        # 5) 追加上传含高负荷退点火的数据行，缓存应立即失效重算
+        append_row = b"13.0,2026-11-30T08:00:13.000,3600,90,0.85,0.88,8.0,93,90,-1.5\n"
+        code3, _ = self._req(
+            "POST",
+            "/upload",
+            headers={**auth, "X-Trip-Id": "trip_20261130_080000", "X-Upload-Mode": "append"},
+            data=append_row,
+        )
+        self.assertEqual(code3, 200)
+        res3 = json.loads(self._req("GET", "/api/ui/summary", headers=auth)[1])
+        t_updated = res3["trips"][0]
+        self.assertEqual(t_updated["n"], 4)
+        self.assertEqual(t_updated["knock"]["events"], 1)
+        self.assertAlmostEqual(t_updated["knock"]["worst"], -5.5, places=1)
+        self.assertGreater(t_updated["distance_km"], 0.03)
+
+        # 6) 覆盖 probe 清除 DTC 后应立即生效
+        clean_probe = {"ts": "2026-11-30T08:00:00", "voltage": "12.6V", "obd_03_raw": "NO DATA"}
+        self._req("POST", "/probe", headers={**auth, "X-Probe-Id": "probe_20261130_080000"}, data=json.dumps(clean_probe).encode("utf-8"))
+        res4 = json.loads(self._req("GET", "/api/ui/summary", headers=auth)[1])
+        self.assertEqual(res4["probes"][0]["dtcs"], [])
+        self.assertFalse(res4["probes"][0]["hasDtc"])
+
+    def test_viewer_js_syntax_and_pure_core_logic(self) -> None:
+        html = (ROOT / "viewer" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("/* === PURE_CORE_START === */", html)
+        self.assertIn("/* === PURE_CORE_END === */", html)
+        if shutil.which("node") is None:
+            self.skipTest("node not installed")
+
+        js_test = r"""
+const fs = require('fs');
+const assert = require('assert');
+const html = fs.readFileSync(process.argv[1], 'utf8');
+const scriptMatch = html.match(/<script>([\s\S]*)<\/script>/);
+assert.ok(scriptMatch, 'missing <script> block');
+// 完整脚本语法检查
+new Function(scriptMatch[1]);
+
+const coreMatch = html.match(/\/\* === PURE_CORE_START === \*\/([\s\S]*?)\/\* === PURE_CORE_END === \*\//);
+assert.ok(coreMatch, 'missing PURE_CORE block');
+const api = new Function(coreMatch[1] + `
+  return {
+    parseLocalTs, localDayKey, localWeekKey, extractProbeDtcs, calcDistanceKm,
+    assignOdometerAnchors, filterByRange, classifyRecurrence, buildPeriodReport,
+    aggregateChartBuckets, buildPeriodMarkdown,
+  };
+`)();
+
+// 1) 本地时区解析防 UTC 跨日偏移 + 文件名回退
+const midnightMs = api.parseLocalTs('2026-12-18T00:05:00', '');
+assert.strictEqual(api.localDayKey(midnightMs), '2026-12-18');
+const fnMs = api.parseLocalTs('', 'trip_20261105_073015.csv');
+assert.strictEqual(api.localDayKey(fnMs), '2026-11-05');
+
+// 2) 多格式 DTC 提取（兼容 UDS 19 02 + obd_dtcs + obd_03_raw）
+const dtcs = api.extractProbeDtcs({
+  obd_03_raw: '7E8 04 43 01 03 01',
+  obd_dtcs: { stored: ['P0420', 'P0000'] },
+  engine_7E0: { uds_dtcs: [{ sae_code: 'P0301' }, { sae_code: 'U0100' }] },
+});
+assert.deepStrictEqual(dtcs.sort(), ['P0301', 'P0420', 'U0100']);
+
+// 3) 梯形积分跳过 >5s 断档
+const d = api.calcDistanceKm([
+  { t: 0, speed_kmh: 36 },
+  { t: 2, speed_kmh: 72 },
+  { t: 12, speed_kmh: 72 },
+]);
+assert.strictEqual(d, 0.03);
+assert.strictEqual(api.calcDistanceKm([{ t: 0, speed_kmh: null }, { t: 1, speed_kmh: null }]), null);
+
+// 4) 复发分级与区间共性报告（持续 / 已恢复 / 缺失列跳过 / 养车关联）
+const mkTrip = (day, dist, ltft, knockW, knockEv, oilNull = true) => ({
+  id: `trip_202612${String(day).padStart(2,'0')}_090000`,
+  name: `trip_202612${String(day).padStart(2,'0')}_090000.csv`,
+  ts: `2026-12-${String(day).padStart(2,'0')}T09:00:00`,
+  duration: 600,
+  distance_km: dist,
+  moving: true,
+  availCols: oilNull ? ['rpm', 'speed_kmh', 'timing_deg', 'coolant_c', 'ltft_b1'] : ['rpm', 'speed_kmh', 'timing_deg', 'coolant_c', 'oil_c', 'ltft_b1'],
+  peaks: { speed_kmh: 100, boost_bar: 0.9, coolant_c: 92, oil_c: oilNull ? null : 102, iat_c: 38, gpf_soot_pct: null },
+  ltft,
+  slips: [],
+  knock: { direct: false, worst: knockW, events: knockEv, cyl: 'timing', cyls: [], multi: false, at: 12 },
+  accel: [],
+  spark: [],
+});
+// 降序：最新 day 18
+const trips = [
+  mkTrip(18, 25, 1.0, -5.0, 2),
+  mkTrip(17, 30, 1.2, -4.2, 1),
+  mkTrip(16, 20, 0.8, 0.0, 0),
+  mkTrip(15, 25, 8.0, 0.0, 0), // 早期 LTFT 偏高，后 3 趟已恢复
+  mkTrip(14, 15, 8.5, -3.5, 1),
+  mkTrip(10, 40, 1.0, -4.0, 1), // 上个 7d 窗口对比
+  mkTrip(9, 40, 1.0, 0.0, 0),
+  mkTrip(8, 40, 1.0, 0.0, 0),
+];
+const probes = [
+  { name: 'p1.json', ts: '2026-12-14T09:00:00', voltage_v: 11.8, odometer: null, dtcs: ['P0301'] },
+  { name: 'p2.json', ts: '2026-12-17T09:00:00', voltage_v: 12.4, odometer: null, dtcs: ['P0301'] },
+  { name: 'p3.json', ts: '2026-12-18T09:00:00', voltage_v: 12.5, odometer: null, dtcs: ['P0301'] },
+];
+const fTime = api.filterByRange(trips, probes, { mode: 'time', timePreset: 'custom', startDate: '2026-12-12', endDate: '2026-12-18' }, null);
+assert.strictEqual(fTime.trips.length, 5);
+assert.strictEqual(fTime.prevTrips.length, 3);
+assert.strictEqual(fTime.meta.odoSource, 'integrated');
+
+const rep = api.buildPeriodReport(fTime, [{ date: '2026-12-16', cat: 'fuel', note: '98 RON' }], 'zh');
+const byKey = Object.fromEntries(rep.issues.map(i => [i.key, i]));
+assert.strictEqual(byKey.knock.status, 'persistent');
+assert.strictEqual(byKey.knock.compare, '上期 1/3 趟');
+assert.strictEqual(byKey.ltft.status, 'recovered');
+assert.strictEqual(byKey.battery.status, 'recovered');
+assert.strictEqual(byKey.dtc_P0301.status, 'persistent');
+assert.ok(rep.missingCols.includes('oil_c'));
+assert.ok(rep.missingCols.includes('boost_target_bar'));
+assert.strictEqual(rep.notesInRange.length, 1);
+assert.strictEqual(rep.sampleLow, false);
+
+// 5) 里程模式（自动双轨估算 + 自定义区间颠倒边界容错）
+const fKm = api.filterByRange(trips, probes, { mode: 'km', kmPreset: 'custom', kmMin: 60, kmMax: 0 }, null);
+assert.ok(fKm.trips.length >= 2 && fKm.trips.length < trips.length);
+
+// 6) 聚合策略自动切换：<=30 逐趟；>30 且 <=120 天按日；>120 天按周
+const manyTrips = Array.from({ length: 40 }, (_, i) => ({ ...mkTrip(1 + (i % 20), 10, 0, 0, 0), id: `t_${i}`, ts: `2026-12-${String(1 + (i % 20)).padStart(2,'0')}T10:00:00` }));
+const bDay = api.aggregateChartBuckets(manyTrips, [], 'auto');
+assert.strictEqual(bDay.effective, 'day');
+const spanTrips = Array.from({ length: 35 }, (_, i) => ({ ...mkTrip(1, 10, 0, 0, 0), id: `s_${i}`, ts: `2026-${String(1 + (i % 10)).padStart(2,'0')}-05T10:00:00` }));
+const bWeek = api.aggregateChartBuckets(spanTrips, [], 'auto');
+assert.strictEqual(bWeek.effective, 'week');
+
+// 7) Markdown 输出包含核心段落
+const md = api.buildPeriodMarkdown(rep, fTime.meta, 'zh');
+assert.ok(md.includes('OBD 区间健康汇总报告'));
+assert.ok(md.includes('P0301'));
+assert.ok(md.includes('oil_c'));
+assert.ok(md.includes('98 RON'));
+console.log('NODE_PURE_CORE_OK');
+"""
+        proc = subprocess.run(
+            ["node", "-e", js_test, str(ROOT / "viewer" / "index.html")],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"JS test failed:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}")
+        self.assertIn("NODE_PURE_CORE_OK", proc.stdout)
 
 
 if __name__ == "__main__":

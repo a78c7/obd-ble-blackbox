@@ -1,5 +1,35 @@
 # 版本更新说明 (Release Notes)
 
+## v1.3.0（2026-12-19）— 多趟时间/里程区间聚合、共性问题报告与服务端摘要缓存
+
+### 车主速览
+
+- **「趋势 & 养车」升级为真正的多趟区间分析工作台（三端同步）**：
+  - **放开旧版 25 趟硬上限**：服务端新增轻量摘要缓存接口 `/api/ui/summary`（严格沿用 `X-OBD-Token` 鉴权，未授权静默 404），登录 `/ui` 仅传几十 KB 摘要、毫秒级出图；点进某趟「行程详情」时才按需读取完整 CSV 波形（避免攒了上百趟打开网页卡死）。
+  - **按时间 & 按里程双轨筛选**：顶栏支持 **`近 1 天 / 近 7 天 / 近 30 天 / 全部 / 自定义日期`** 与 **`近 500 km / 近 1,000 km / 近 5,000 km / 自定义里程段`**；有 ECU 表显里程或手填校准时走表显里程区间，没有时自动按 `speed_kmh` 积分估算单趟里程并明确标注来源（默认 `近 30 天`，若无记录自动兜底 `全部`，且筛选仅作用于本页，不把「行程详情」筛成空白）。
+  - **去重「共性问题表」+ 恢复状态识别**：按问题类型汇总出现频次与占比（退点火/爆震、LTFT 偏离、12V 静态电瓶、水温/机油温/进气温、GPF 碳载、真实打滑/ESP 及**具体故障码 DTC**），自动区分 **`持续 / 偶发 / 已恢复`**，样本不足 3 趟诚实提示，未上报传感器明确写「已跳过」；一键直跳「最差那趟」波形，支持 **「复制 Markdown 报告」** 方便留档或贴给 AI 追问。
+  - **趋势图智能聚合 & 养车记录联动**：趟数增多时自动切换 `逐趟 / 按日 / 按周` 聚合防堆叠；区间内的加油/保养记录直接显示在汇总区并标记在趋势图上，方便对比换油/换标号前后变化。
+- **修复前端故障码解析遗漏**：补齐 `viewer/index.html` 对 `obd_dtcs`、`uds_dtcs` 与 `uds_active_dtc_raw` 的完整解码，并保留具体故障码号用于共性统计。
+- **升级提示**：服务端 `git pull` 后在 `server/` 执行 `docker compose up -d --build` 即可生效；手机端 `obd-ble-blackbox-v1.3.0-release.apk` 使用固定 Release 签名，从 `v1.2.1-release.apk` 可直接原地覆盖升级不丢配置。
+
+<details>
+<summary>底层技术细节（v1.3.0 点击展开）</summary>
+
+- **零依赖私有云服务端 (`server/server.py` `v1.3.0`)**：
+  - 新增受 `X-OBD-Token` 严格保护的 `GET /api/ui/summary`（上限 2,000 趟 / 2,000 份摸底，返回 `schema_v=1`、`trips_total`、`probes_total`、`truncated`），保持 Docker 单目录独立构建（零依赖 `tools/`），100% 兼容旧 `/api/ui/files`、`/api/ui/trip/<name>`、`/api/ui/probe/<name>`。
+  - 磁盘增量索引缓存 `data/.ui_index.json` 按 `(filename, size, mtime_ns)` 复用并由原子 `os.replace` 写入；`/upload`（含 `append`）与 `/probe` 主动淘汰对应缓存键防止粗时钟陈旧摘要；损坏/表头 CSV 缓存为 `null` 防重复解析并自动裁剪已删文件。
+  - 服务端摘要引擎与前端严格对齐：包含梯形车速积分 `distance_km`（过滤 `> 5s` 断档）、阿克曼转弯补偿打滑、多缸 `kr1..6` + `timing_deg` 回退、`0-100`/`60-120`/`100-160` 加速、以及 `boost_target_bar` / `odometer_km` / 去重 `dtcs`。
+- **单文件三端看板 (`viewer/index.html`) & Android 客户端 (`v1.3.0`, `versionCode=5`)**：
+  - 将时间本地化解析、DTC 解码、`distance_km` 积分、里程双轨锚定、区间过滤、复发分级、趋势分桶与 Markdown 生成抽离为纯函数区（`PURE_CORE_START..END`），零 DOM 依赖便于 Node 直测；
+  - `loadFromServer()` 改走 `/api/ui/summary` 懒加载，`ensureTripLoaded()` 在点击详情时按需抓取原始 CSV 并回填缓存；Android 离线模式读取上限同步对齐至 `60` 条（匹配 `DashboardActivity.java`）；
+  - 全链路中英双语 + 剪贴板降级兜底（兼容 `file://` 与 Android WebView）。
+- **测试覆盖 (`tests/python/test_all.py`)**：
+  - 新增 30+ 趟放开上限、鉴权 404、磁盘缓存命中与追加/覆盖失效、坏文件剔除、双端字段口径一致性，以及通过 `node` 直跑 `viewer/index.html` 全脚本语法校验与 `PURE_CORE` 边界单元测试。
+
+</details>
+
+---
+
 ## v1.2.1（2026-12-18）— 固定正式版签名（支持后续覆盖升级）& 自动启停防误断
 
 ### 车主速览
