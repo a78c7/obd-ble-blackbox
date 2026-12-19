@@ -74,6 +74,7 @@ public interface ElmTransport {
         private final InputStream is;
         private final OutputStream os;
         private final String name;
+        private volatile boolean needsRxDrain = false;
 
         private RfcommTransport(BluetoothSocket sock, String name) throws Exception {
             this.sock = sock;
@@ -112,26 +113,62 @@ public interface ElmTransport {
             }
         }
 
+        private void drainLateResponse(long maxWaitMs) {
+            long deadline = System.currentTimeMillis() + maxWaitMs;
+            long stableSince = System.currentTimeMillis();
+            byte[] drop = new byte[256];
+            try {
+                while (System.currentTimeMillis() < deadline) {
+                    int avail = is.available();
+                    if (avail > 0) {
+                        int n = is.read(drop, 0, Math.min(avail, drop.length));
+                        if (n > 0) {
+                            for (int i = 0; i < n; i++) {
+                                if (drop[i] == '>') return;
+                            }
+                            stableSince = System.currentTimeMillis();
+                        }
+                    } else {
+                        if (System.currentTimeMillis() - stableSince >= 35) return;
+                        Thread.sleep(10);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
         @Override
         public String send(String cmd, int timeoutMs) throws Exception {
             String safeCmd = ReadOnlyGuard.assertReadOnly(cmd);
+            // 若上一条命令超时未等到 '>'，先排空迟到残留字节避免串包错配（对齐 BleTransport，OBD#2）
+            if (needsRxDrain) {
+                needsRxDrain = false;
+                drainLateResponse(120);
+            }
             while (is.available() > 0) is.read();
             os.write((safeCmd + "\r").getBytes(StandardCharsets.US_ASCII));
             os.flush();
             StringBuilder sb = new StringBuilder();
             long deadline = System.currentTimeMillis() + timeoutMs;
             byte[] buf = new byte[256];
+            boolean gotPrompt = false;
             while (System.currentTimeMillis() < deadline) {
                 if (is.available() > 0) {
                     int n = is.read(buf);
                     if (n > 0) {
                         String chunk = new String(buf, 0, n, StandardCharsets.ISO_8859_1);
                         sb.append(chunk);
-                        if (chunk.indexOf('>') >= 0) break;
+                        if (chunk.indexOf('>') >= 0) {
+                            gotPrompt = true;
+                            break;
+                        }
                     }
                 } else {
                     Thread.sleep(8);
                 }
+            }
+            if (!gotPrompt) {
+                needsRxDrain = true;
             }
             return sb.toString().replace(">", "").trim();
         }

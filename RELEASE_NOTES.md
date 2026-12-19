@@ -1,5 +1,34 @@
 # 版本更新说明 (Release Notes)
 
+## v1.3.2（2026-12-19）— 静态/发电中电压口径分离、等待点火协议交替试探、RFCOMM 防串包与自适应应用图标
+
+### 车主速览
+
+- **修正 12V 静态电瓶与着车发电电压混算误判**：
+  - 此前若早期摸底测到低于 `12.0V` 的静态电压，而后续摸底是在着车发电中（`≥ 13.4V`，如 `15.1V`）采集的，看板会误把电瓶标成「已恢复」，或把发电电压混进电瓶建议。
+  - 现在严格只用 **`< 13.4V`** 的静态摸底参与低电压与恢复判定；仅有着车读数时明确提示「暂跳过电瓶健康度判定」，并在趋势图中区分 **蓝线静态（`< 13.4V`）** 与 **绿点发电中（`≥ 13.4V`）**。
+- **优化未着车等待点火时的协议试探（更快、更稳检出着车）**：
+  - 避免连接时 ECU 尚未上电导致滞留在慢速全协议 `ATSP0` 并被 `650 ms` 短超时截断而漏检着车；现在前 3 拍用 `ATSP6`（`1000 ms`）快速试探，第 4 拍交替用 `ATSP0`（`2500 ms`）兼容 29-bit 及老协议车型。
+- **加固经典蓝牙 RFCOMM 防串包**：
+  - 若上一条命令超时未收到 `>` 提示符，下一条发送前先执行 `drainLateResponse(120)` 排空迟到残留字节，防止回复错位（对齐 BLE 通道稳定性）。
+- **新增简洁明亮的自适应应用图标（`ic_launcher`）**：Android 桌面图标不再是系统默认机器人。
+- **升级提示**：`obd-ble-blackbox-v1.3.2-release.apk` 保持固定 Release 签名，从 `v1.2.1`/`v1.3.0`/`v1.3.1` 直接覆盖安装不丢配置。
+
+<details>
+<summary>底层技术细节（v1.3.2 点击展开）</summary>
+
+- **看板电瓶口径修复 (`viewer/index.html`)**：
+  - `buildPeriodReport`、`buildAdvice`、`buildVitals` 与 `aggregateChartBuckets` 均按 `< 13.4V`（静态）与 `>= 13.4V`（发电中）严格分离；`drawCanvasChart` 新增 `noLine` 散点绘制以区分发电中采样点。
+- **Android 协议与传输加固**：
+  - `ObdProtocol.java` 新增 `IdleProbePlan` 与 `selectIdleProbePlan(idleCycle)`；`ObdBlackboxService.java` 在未发现 ECU 时切回 `ATSP6` 并在等待点火轮询中交替执行快/全协议试探。
+  - `ElmTransport.java` `RfcommTransport` 新增 `needsRxDrain` 与 `drainLateResponse(120)`。
+  - 新增 `android/res/mipmap-anydpi-v26/ic_launcher.xml` 与 `drawable/ic_launcher_{background,foreground}.xml` 并挂载至 `AndroidManifest.xml`（`versionCode=7`, `versionName=1.3.2`）。
+- **测试覆盖**：新增 Java `testIdleProbePlan()` 与 Node `PURE_CORE` 静态/发电电压分离断言。
+
+</details>
+
+---
+
 ## v1.3.1（2026-12-19）— 三端真按需省内存、养车账本备份恢复与安卓一键打包导出 `.zip`
 
 ### 车主速览

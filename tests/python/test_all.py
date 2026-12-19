@@ -884,6 +884,31 @@ assert.strictEqual(replaced.merged.notes.length, 1);
 assert.ok(html.includes('dehydrateOtherTrips(tripId)'));
 assert.ok(html.includes("MODE === 'android'") && html.includes('window.AndroidOBD.readTrip(t.name)'));
 assert.ok(html.includes('localFileHandles.set(t.id, f)'));
+
+// 10) 静态电瓶 (<13.4V) 与着车发电中 (>=13.4V) 严格分离，防 11.8V -> 15.1V 误判为已恢复
+const mixedVoltProbes = [
+  { name: 'm1.json', ts: '2026-12-18T08:20:00', voltage_v: 11.8, odometer: null, dtcs: [] },
+  { name: 'm2.json', ts: '2026-12-18T08:28:00', voltage_v: 15.2, odometer: null, dtcs: [] },
+  { name: 'm3.json', ts: '2026-12-19T08:47:00', voltage_v: 15.1, odometer: null, dtcs: [] },
+];
+const fMixed = api.filterByRange(trips, mixedVoltProbes, { mode: 'time', timePreset: 'all' }, null);
+const repMixed = api.buildPeriodReport(fMixed, [], 'zh');
+const batMixed = repMixed.issues.find(i => i.key === 'battery');
+assert.ok(batMixed, '11.8V resting low must stay reported despite 15.xV charging');
+assert.notStrictEqual(batMixed.status, 'recovered');
+assert.ok(batMixed.metricSub.includes('11.80V') && batMixed.metricSub.includes('2 次发电中'));
+
+const chgOnlyProbes = [
+  { name: 'c1.json', ts: '2026-12-19T08:47:00', voltage_v: 15.1, odometer: null, dtcs: [] },
+];
+const fChg = api.filterByRange(trips, chgOnlyProbes, { mode: 'time', timePreset: 'all' }, null);
+const repChg = api.buildPeriodReport(fChg, [], 'zh');
+assert.ok(!repChg.issues.some(i => i.key === 'battery'));
+assert.ok(!repChg.healthyItems.some(x => x.includes('电瓶')));
+assert.ok(repChg.batteryNote.includes('≥13.4V'));
+const bkChg = api.aggregateChartBuckets([], chgOnlyProbes, 'auto');
+assert.strictEqual(bkChg.probeBuckets.length, 0);
+assert.strictEqual(bkChg.chargingBuckets.length, 1);
 console.log('NODE_PURE_CORE_OK');
 """
         proc = subprocess.run(

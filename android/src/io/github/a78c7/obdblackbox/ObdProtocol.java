@@ -759,4 +759,29 @@ public final class ObdProtocol {
         }
         return StopSealDecision.WAIT_AUTO_STOP;
     }
+
+    /** 未探测到 ECU 时的等待点火试探策略（避免停在 ATSP0 配 650ms 短超时漏检着车，OBD#2）。 */
+    public static final int IDLE_PROBE_FAST_TIMEOUT_MS = 1000;
+    public static final int IDLE_PROBE_AUTO_TIMEOUT_MS = 2500;
+
+    public static final class IdleProbePlan {
+        public final String protocolCmd;
+        public final int timeoutMs;
+
+        public IdleProbePlan(String protocolCmd, int timeoutMs) {
+            this.protocolCmd = protocolCmd;
+            this.timeoutMs = timeoutMs;
+        }
+    }
+
+    /**
+     * 每 4 拍中前 3 拍优先以 ATSP6 (11-bit 500k CAN) 配 1000ms 快速试探，
+     * 第 4 拍交替以 ATSP0 (全协议自动扫描) 配 2500ms 完整超时兼容 29-bit/老协议车型。
+     */
+    public static IdleProbePlan selectIdleProbePlan(int idleCycle) {
+        if (idleCycle >= 0 && (idleCycle % 4) == 3) {
+            return new IdleProbePlan("ATSP0", IDLE_PROBE_AUTO_TIMEOUT_MS);
+        }
+        return new IdleProbePlan("ATSP6", IDLE_PROBE_FAST_TIMEOUT_MS);
+    }
 }

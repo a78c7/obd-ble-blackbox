@@ -417,6 +417,11 @@ public class ObdBlackboxService extends Service {
         Set<Integer> supported = discoverSupportedPids(elm, expectedHdr);
         ObdProtocol.PollingPlan plan = ObdProtocol.selectPollingPlan(supported);
         boolean ok = !supported.isEmpty();
+        if (!ok) {
+            // ECU 尚未上电响应：先切回 ATSP6，避免后续等待点火轮询滞留在慢扫描 ATSP0 下被短超时截断
+            try { elm.send("ATSP6", 800); } catch (Exception ignored) {}
+            is11BitDirect = false;
+        }
 
         // 自动试探 ECU 是否支持 SAE J1979 Mode 01 多 PID 单包合并查询（兼容则 2~4x 提速，不支持自动退回单查）
         boolean multiPidOk = false;
@@ -468,6 +473,8 @@ public class ObdBlackboxService extends Service {
         long ecuOfflineSinceMs = 0;
         boolean inAutoStopPause = false;
         long idleWithoutStartSinceMs = System.currentTimeMillis();
+        int idleProbeCycle = 0;
+        String activeIdleProto = "ATSP6";
         long burstUntilMs = 0;
         int emptyReplies = 0;
         int cycle = 0;
@@ -507,10 +514,19 @@ public class ObdBlackboxService extends Service {
                         }
                     }
                 } else {
+                    int singleTimeoutMs = 650;
+                    if (!bus.discovered) {
+                        ObdProtocol.IdleProbePlan probePlan = ObdProtocol.selectIdleProbePlan(idleProbeCycle++);
+                        singleTimeoutMs = probePlan.timeoutMs;
+                        if (!probePlan.protocolCmd.equals(activeIdleProto)) {
+                            try { elm.send(probePlan.protocolCmd, 800); } catch (Exception ignored) {}
+                            activeIdleProto = probePlan.protocolCmd;
+                        }
+                    }
                     List<Integer> loopPids = inBurst ? bus.plan.burstPids : bus.plan.fastPids;
                     for (int p : loopPids) {
                         String cmd = ObdProtocol.buildMode01Command(p);
-                        String raw = elm.send(cmd, 650);
+                        String raw = elm.send(cmd, singleTimeoutMs);
                         if (!raw.isEmpty()) gotAny++;
                         int[] payload = ObdProtocol.parseIsoTp(raw, bus.expectedHdr);
                         if (p == 0x70) {
@@ -541,6 +557,8 @@ public class ObdBlackboxService extends Service {
                 if (!bus.discovered && preRpm != null && preRpm > 100.0) {
                     LIVE.addLog("检测到车辆已着车，正在补全 ECU 协议与全量通道位图...");
                     bus = runBusDiscovery(elm, volt, false);
+                    activeIdleProto = "ATSP6";
+                    idleProbeCycle = 0;
                     slowCache.clear();
                     cycle = 0;
                     continue;

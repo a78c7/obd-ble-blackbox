@@ -839,8 +839,11 @@ function buildPeriodReport(filtered, notes, langCode) {
     } else healthyItems.push(zh ? '长期油修 LTFT' : 'LTFT');
   } else if (tripsDesc.length) missingCols.push('ltft_b1');
 
-  // 3) 12V 电瓶电压
-  const vProbes = probesAsc.filter(p => p.voltage_v != null);
+  // 3) 12V 静态电瓶电压（严格剔除 >=13.4V 着车发电中读数，避免误判为已恢复）
+  const STATIC_BATT_MAX_V = 13.4;
+  const vProbes = probesAsc.filter(p => p.voltage_v != null && p.voltage_v < STATIC_BATT_MAX_V);
+  const chgProbes = probesAsc.filter(p => p.voltage_v != null && p.voltage_v >= STATIC_BATT_MAX_V);
+  let batteryNote = '';
   if (vProbes.length) {
     const hits = vProbes.filter(p => p.voltage_v < 12.0);
     if (hits.length) {
@@ -848,20 +851,27 @@ function buildPeriodReport(filtered, notes, langCode) {
       const minV = Math.min(...hits.map(p => p.voltage_v));
       const latestV = vProbes[vProbes.length - 1].voltage_v;
       const deltaV = vProbes.length >= 2 ? (latestV - vProbes[0].voltage_v) : 0;
+      const exclTxt = chgProbes.length
+        ? (zh ? ` · 已排除 ${chgProbes.length} 次发电中` : ` · excl. ${chgProbes.length} charging`)
+        : '';
       issues.push({
         key: 'battery',
         level: minV < 11.7 ? 'alert' : 'warn',
         status: classifyRecurrence(hits.length, rec2, vProbes.length, 2),
         title: zh ? '12V 静态电瓶偏低' : 'Low 12V Battery Voltage',
-        hits: hits.length, total: vProbes.length, unit: zh ? '次摸底' : 'probes',
+        hits: hits.length, total: vProbes.length, unit: zh ? '次静态摸底' : 'resting probes',
         metric: `${minV.toFixed(2)}V`,
-        metricSub: zh ? `最新 ${latestV.toFixed(2)}V · 变化 ${deltaV >= 0 ? '+' : ''}${deltaV.toFixed(2)}V` : `Latest ${latestV.toFixed(2)}V · Δ${deltaV >= 0 ? '+' : ''}${deltaV.toFixed(2)}V`,
+        metricSub: zh ? `最新静态 ${latestV.toFixed(2)}V · 变化 ${deltaV >= 0 ? '+' : ''}${deltaV.toFixed(2)}V${exclTxt}` : `Latest resting ${latestV.toFixed(2)}V · Δ${deltaV >= 0 ? '+' : ''}${deltaV.toFixed(2)}V${exclTxt}`,
         span: spanText(hits),
         compare: '',
         action: zh ? '短途启停多可先跑 30 分钟顺畅路充电；静置仍 <12.0V 建议测电瓶寿命。' : 'Take a 30+ min drive; load-test battery if resting voltage remains <12.0V.',
         tripId: null,
       });
-    } else healthyItems.push(zh ? '12V 电瓶' : '12V Battery');
+    } else healthyItems.push(zh ? '12V 静态电瓶' : '12V Battery (Resting)');
+  } else if (chgProbes.length) {
+    batteryNote = zh
+      ? `本区间仅有着车发电中电压读数（≥13.4V，共 ${chgProbes.length} 次），未采到静态电压，暂跳过电瓶健康度判定。`
+      : `Only engine-running charging readings (>=13.4V, n=${chgProbes.length}) in this window; resting battery health check skipped.`;
   }
 
   // 4) 温度 & GPF 阈值检查
@@ -975,6 +985,7 @@ function buildPeriodReport(filtered, notes, langCode) {
     },
     issues,
     healthyItems,
+    batteryNote,
     missingCols: [...new Set(missingCols)],
     notesInRange,
     sampleLow: movingTrips.length < 3,
@@ -1028,17 +1039,16 @@ function aggregateChartBuckets(tripsAsc, probesAsc, groupBy) {
     }));
   };
 
-  const bucketProbe = () => {
-    const vp = probesAsc.filter(p => p.voltage_v != null);
-    if (effective === 'trip' || vp.length <= 30) {
-      return vp.map(p => ({
+  const bucketProbe = arr => {
+    if (effective === 'trip' || arr.length <= 30) {
+      return arr.map(p => ({
         label: (p.ts || p.name || '').slice(5, 10) || p.name.slice(-5),
         dayKey: (() => { const ms = parseLocalTs(p.ts, p.name); return ms != null ? localDayKey(ms) : ''; })(),
         voltage_v: p.voltage_v,
       }));
     }
     const map = new Map();
-    for (const p of vp) {
+    for (const p of arr) {
       const ms = parseLocalTs(p.ts, p.name);
       const k = ms != null ? (effective === 'week' ? localWeekKey(ms) : localDayKey(ms)) : p.name;
       if (!map.has(k)) map.set(k, []);
@@ -1050,8 +1060,9 @@ function aggregateChartBuckets(tripsAsc, probesAsc, groupBy) {
       voltage_v: Number(Math.min(...vs).toFixed(2)),
     }));
   };
-
-  return { effective, tripBuckets: bucketTrip(), probeBuckets: bucketProbe() };
+  const vpRest = probesAsc.filter(p => p.voltage_v != null && p.voltage_v < 13.4);
+  const vpChg = probesAsc.filter(p => p.voltage_v != null && p.voltage_v >= 13.4);
+  return { effective, tripBuckets: bucketTrip(), probeBuckets: bucketProbe(vpRest), chargingBuckets: bucketProbe(vpChg) };
 }
 
 function buildPeriodMarkdown(report, meta, langCode) {
@@ -1100,6 +1111,9 @@ function buildPeriodMarkdown(report, meta, langCode) {
   }
   if (report.missingCols.length) {
     lines.push((zh ? '- **未上报已跳过**：' : '- **Not reported (skipped)**: ') + report.missingCols.join(', '));
+  }
+  if (report.batteryNote) {
+    lines.push((zh ? '- **电瓶说明**：' : '- **Battery note**: ') + report.batteryNote);
   }
   if (report.notesInRange.length) {
     lines.push('');
@@ -1716,16 +1730,16 @@ function buildAdvice(maint) {
       });
     }
   }
-  // 12V 电瓶
-  const recentV = state.probes.slice(-5).map(p => p.voltage_v).filter(v => v != null);
-  const vNow = latestProbe?.voltage_v ?? null;
-  if ((vNow != null && vNow < 12.0) || recentV.filter(v => v < 12.0).length >= 2) {
-    const vShow = (vNow != null && vNow < 12.0) ? vNow : Math.min(...recentV);
+  // 12V 静态电瓶（严格剔除 >=13.4V 着车发电中读数）
+  const restingV = state.probes.map(p => p.voltage_v).filter(v => v != null && v < 13.4).slice(-5);
+  const vNow = restingV.length ? restingV[restingV.length - 1] : null;
+  if ((vNow != null && vNow < 12.0) || restingV.filter(v => v < 12.0).length >= 2) {
+    const vShow = (vNow != null && vNow < 12.0) ? vNow : Math.min(...restingV);
     cards.push({
       level: vShow < 11.7 ? 'alert' : 'warn',
-      tag: `12V ${vShow.toFixed(2)}V`,
+      tag: zh ? `12V 静态 ${vShow.toFixed(2)}V` : `12V Resting ${vShow.toFixed(2)}V`,
       title: zh ? '静态电瓶电压偏低' : 'Low 12V Battery Voltage',
-      why: zh ? '着车前静态电压低于 12.0V，多半是短途启停频繁充不满，或电瓶寿命衰退。' : 'Resting voltage below 12.0V suggests short-trip depletion or an aging battery.',
+      why: zh ? '着车前静态电压低于 12.0V（已排除 ≥13.4V 发电中读数），多半是短途启停频繁充不满，或电瓶寿命衰退。' : 'Resting voltage below 12.0V (excluding >=13.4V charging readings) suggests short-trip depletion or an aging battery.',
       action: zh ? '跑一趟 30 分钟以上顺畅路充一充；若静置一晚仍低于 12.0V，建议测电瓶健康度防亏电。' : 'Take a 30+ min drive to recharge; if overnight voltage stays <12.0V, load-test the battery.',
     });
   }
@@ -1807,8 +1821,10 @@ function buildVitals() {
     if (val != null) status = (val >= glo && val <= ghi) ? 'ok' : ((val < glo-(hi-lo)*0.12 || val > ghi+(hi-lo)*0.12) ? 'alert' : 'warn');
     return { id, name, val, unit, lo, hi, glo, ghi, dec, status };
   };
+  const lv = latestProbe?.voltage_v ?? null;
+  const voltLbl = (lv != null && lv >= 13.4) ? (zh ? '12V 电压（发电中）' : '12V (Charging)') : (zh ? '12V 静态电瓶' : '12V Resting');
   return [
-    mk('volt', zh?'12V 电瓶电压':'12V Battery', latestProbe?.voltage_v ?? null, 'V', 11, 15.6, 12.0, 15.2, 2),
+    mk('volt', voltLbl, lv, 'V', 11, 15.6, 12.0, 15.2, 2),
     mk('ltft', zh?'长期燃油修正':'LTFT Fuel Trim', ltft, '%', -12, 12, -5, 5, 2),
     mk('oil', zh?'近期最高机油温':'Peak Oil Temp', firstPeak('oil_c'), '°C', 40, 135, 70, 115, 1),
     mk('cool', zh?'近期最高水温':'Peak Coolant', firstPeak('coolant_c'), '°C', 50, 115, 80, 103, 1),
@@ -1928,16 +1944,18 @@ function drawCanvasChart(canvasId, seriesList, opts = {}) {
     ctx.save();
     ctx.beginPath(); ctx.rect(pad.l, pad.t, pw, ph); ctx.clip();
     for (const s of validSeries) {
-      ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.8;
-      ctx.setLineDash(s.dashed ? [4,3] : []);
-      ctx.beginPath();
-      let started = false;
-      for (const [x, y] of s.pts) {
-        if (y == null || x < xMin - 2 || x > xMax + 2) { started = false; continue; }
-        const px = sx(x), py = sy(y, s.yAxis || 0);
-        if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+      if (!s.noLine) {
+        ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.8;
+        ctx.setLineDash(s.dashed ? [4,3] : []);
+        ctx.beginPath();
+        let started = false;
+        for (const [x, y] of s.pts) {
+          if (y == null || x < xMin - 2 || x > xMax + 2) { started = false; continue; }
+          const px = sx(x), py = sy(y, s.yAxis || 0);
+          if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
       if (s.dots && s.pts.length <= 60) {
         ctx.fillStyle = s.color;
         for (const [x, y] of s.pts) {
@@ -2403,10 +2421,11 @@ function renderTrend() {
             <span class="sub" style="font-weight:700">${esc(T('care_in_range'))}</span>
             ${report.notesInRange.slice(0, 8).map(n => `<span class="pill ${n.cat==='fuel'?'pull':'ok'}">${esc(n.date.slice(5))} · ${esc(n.note)}</span>`).join('')}
           </div>` : ''}
-        ${(report.healthyItems.length || report.missingCols.length) ? `
+        ${(report.healthyItems.length || report.missingCols.length || report.batteryNote) ? `
           <div class="summary-foot">
             ${report.healthyItems.length ? `<div><b>${esc(T('healthy_cols'))}</b>${esc(report.healthyItems.join('、'))}</div>` : ''}
             ${report.missingCols.length ? `<div><b>${esc(T('skipped_cols'))}</b>${esc(report.missingCols.join('、'))}</div>` : ''}
+            ${report.batteryNote ? `<div>${esc(report.batteryNote)}</div>` : ''}
           </div>` : ''}
       </section>`;
 
@@ -2437,7 +2456,7 @@ function renderTrend() {
     ${kpiHtml}
     ${issueCardHtml}
     <div class="grid-2">
-      <section class="card"><div class="card-head"><h2>${esc(T('t1_h'))}</h2></div><div class="chart-wrap"><canvas id="t1"></canvas></div></section>
+      <section class="card"><div class="card-head"><h2>${esc(T('t1_h'))}</h2><span class="sub">${lang==='zh'?'蓝线静态(<13.4V) · 绿点发电中(≥13.4V)':'Blue resting (<13.4V) · Green charging (≥13.4V)'}</span></div><div class="chart-wrap"><canvas id="t1"></canvas></div></section>
       <section class="card"><div class="card-head"><h2>${esc(T('t2_h'))}</h2></div><div class="chart-wrap"><canvas id="t2"></canvas></div></section>
       <section class="card"><div class="card-head"><h2>${esc(T('t3_h'))}</h2></div><div class="chart-wrap"><canvas id="t3"></canvas></div></section>
       <section class="card"><div class="card-head"><h2>${esc(T('t4_h'))}</h2></div><div class="chart-wrap"><canvas id="t4"></canvas></div></section>
@@ -2550,9 +2569,14 @@ function renderTrend() {
   };
   const emptyChart = T('no_chart_data');
   const pb = buckets.probeBuckets;
+  const cb = buckets.chargingBuckets || [];
   const tb = buckets.tripBuckets;
+  const t1All = [...pb, ...cb].sort((a, b) => (a.dayKey || '').localeCompare(b.dayKey || ''));
+  const t1Series = [];
+  if (pb.length) t1Series.push({ pts: t1All.map((p, i) => pb.includes(p) ? [i, p.voltage_v] : null).filter(Boolean), color: '#0284c7', dots: true });
+  if (cb.length) t1Series.push({ pts: t1All.map((p, i) => cb.includes(p) ? [i, p.voltage_v] : null).filter(Boolean), color: '#059669', dots: true, noLine: true });
   const tripMarkers = buildMarkers(tb);
-  drawCanvasChart('t1', [{ pts: pb.map((p,i) => [i, p.voltage_v]), color: '#0284c7', dots: true }], { yMin:[11.4], yMax:[14.8], warnLine: 12.0, xFmt: idxFmt(pb), emptyText: emptyChart, markers: buildMarkers(pb) });
+  drawCanvasChart('t1', t1Series, { yMin:[11.4], yMax:[15.4], warnLine: 12.0, xFmt: idxFmt(t1All), emptyText: emptyChart, markers: buildMarkers(t1All) });
   drawCanvasChart('t2', [{ pts: tb.map((t,i) => [i, t.ltft]).filter(([,y])=>y!=null), color: '#0d9488', dots: true }], { yMin:[-8], yMax:[8], greenBand: [-5, 5], xFmt: idxFmt(tb), emptyText: emptyChart, markers: tripMarkers });
   drawCanvasChart('t3', [
     { pts: tb.map((t,i) => [i, t.oil_c]).filter(([,y])=>y!=null), color: '#ea580c', dots: true },

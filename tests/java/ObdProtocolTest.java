@@ -294,6 +294,19 @@ public final class ObdProtocolTest {
                 ObdProtocol.evaluateTripStop(null, null, powerOffAt + 15_000L, powerOffAt, t0), "启停转断电满 15 秒立刻封存");
     }
 
+    private static void testIdleProbePlan() {
+        for (int c : new int[]{0, 1, 2, 4, 5, 6}) {
+            ObdProtocol.IdleProbePlan p = ObdProtocol.selectIdleProbePlan(c);
+            assertEquals("ATSP6", p.protocolCmd, "等待点火周期 " + c + " 优先探测 ATSP6");
+            assertEquals(1000, p.timeoutMs, "ATSP6 试探超时 >= 1000ms");
+        }
+        for (int c : new int[]{3, 7}) {
+            ObdProtocol.IdleProbePlan p = ObdProtocol.selectIdleProbePlan(c);
+            assertEquals("ATSP0", p.protocolCmd, "等待点火周期 " + c + " 交替执行全协议 ATSP0 扫描");
+            assertEquals(2500, p.timeoutMs, "ATSP0 扫描给足 2500ms 超时");
+        }
+    }
+
     public static void main(String[] args) {
         testReadOnlyGuard();
         testIsoTpAndPendingSkip();
@@ -301,6 +314,7 @@ public final class ObdProtocolTest {
         testPollingPlanAndBurst();
         testDtcUdsAndConfigValidator();
         testAutoStartStopSealLogic();
+        testIdleProbePlan();
         System.out.println("[PASS] Java 协议与安全围栏单元测试全部通过（共 " + passed + " 项断言）");
     }
 }
